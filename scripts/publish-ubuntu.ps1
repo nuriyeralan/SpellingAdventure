@@ -69,14 +69,30 @@ foreach ($directory in $directories) {
     }
 
     if (-not $LauncherOnly) {
-        foreach ($oldAppImage in Get-ChildItem -LiteralPath $directory -Filter 'Spelling-Adventure-*-ubuntu-x64.AppImage') {
-            if ($oldAppImage.Name -ne $appName) {
-                Remove-Item -LiteralPath $oldAppImage.FullName -Force
+        $sourceAppImage = Join-Path $dist $appName
+        $publishedAppImage = Join-Path $directory $appName
+        $stagedAppImage = "$publishedAppImage.upload"
+        $stagedChecksum = Join-Path $directory 'SHA256SUMS.upload'
+        Remove-Item -LiteralPath $stagedAppImage, $stagedChecksum -Force -ErrorAction SilentlyContinue
+        try {
+            Copy-Item -LiteralPath $sourceAppImage -Destination $stagedAppImage -Force
+            $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sourceAppImage).Hash
+            $publishedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $stagedAppImage).Hash
+            if ($sourceHash -ne $publishedHash) {
+                throw "Hash mismatch after staging for $directory"
             }
-        }
+            Copy-Item -LiteralPath (Join-Path $dist 'SHA256SUMS') -Destination $stagedChecksum -Force
+            Move-Item -LiteralPath $stagedAppImage -Destination $publishedAppImage -Force
+            Move-Item -LiteralPath $stagedChecksum -Destination (Join-Path $directory 'SHA256SUMS') -Force
 
-        Copy-Item -LiteralPath (Join-Path $dist $appName) -Destination (Join-Path $directory $appName) -Force
-        Copy-Item -LiteralPath (Join-Path $dist 'SHA256SUMS') -Destination (Join-Path $directory 'SHA256SUMS') -Force
+            foreach ($oldAppImage in Get-ChildItem -LiteralPath $directory -Filter 'Spelling-Adventure-*-ubuntu-x64.AppImage') {
+                if ($oldAppImage.Name -ne $appName) {
+                    Remove-Item -LiteralPath $oldAppImage.FullName -Force
+                }
+            }
+        } finally {
+            Remove-Item -LiteralPath $stagedAppImage, $stagedChecksum -Force -ErrorAction SilentlyContinue
+        }
     }
 
     Copy-Item -LiteralPath $setupSource -Destination (Join-Path $directory 'setup-spelling-adventure.sh') -Force
@@ -90,13 +106,6 @@ foreach ($directory in $directories) {
         [System.Text.UTF8Encoding]::new($false)
     )
 
-    if (-not $LauncherOnly) {
-        $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dist $appName)).Hash
-        $publishedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $directory $appName)).Hash
-        if ($sourceHash -ne $publishedHash) {
-            throw "Hash mismatch after publishing to $directory"
-        }
-    }
 }
 
 if ($LauncherOnly) {
