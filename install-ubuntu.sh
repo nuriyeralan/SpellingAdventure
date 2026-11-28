@@ -1,11 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-file_name="Spelling-Adventure-0.3.5-ubuntu-x64.AppImage"
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+install_directory="$HOME/Applications"
+requested_version="${1:-}"
+if [[ -n "$requested_version" ]]; then
+  file_name="Spelling-Adventure-$requested_version-ubuntu-x64.AppImage"
+else
+  file_name="$(
+    find "$script_directory" "$HOME/Downloads" "$install_directory" \
+      -maxdepth 1 -type f \
+      -name 'Spelling-Adventure-*-ubuntu-x64.AppImage' \
+      -printf '%f\n' 2>/dev/null |
+      sort -Vu |
+      tail -n 1
+  )"
+fi
+
+if [[ -z "$file_name" ]]; then
+  printf '%s\n' 'ERROR: Could not find a Spelling Adventure AppImage.' >&2
+  exit 1
+fi
+
 source_file="$script_directory/$file_name"
 downloads_file="$HOME/Downloads/$file_name"
-install_directory="$HOME/Applications"
 installed_file="$install_directory/$file_name"
 extracted_directory="$install_directory/SpellingAdventure"
 staging_directory="$install_directory/SpellingAdventure.new"

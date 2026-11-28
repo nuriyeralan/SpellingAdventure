@@ -2,23 +2,60 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
-    [string]$Destination = $env:SPELLING_ADVENTURE_PUBLISH_DESTINATION,
+    [string]$Destination = '',
 
-    [string]$MigrationDestination = ''
+    [string]$MigrationDestination = '',
+
+    [switch]$LauncherOnly
 )
 
 $ErrorActionPreference = 'Stop'
-if ([string]::IsNullOrWhiteSpace($Destination)) {
-    throw 'Provide -Destination or set SPELLING_ADVENTURE_PUBLISH_DESTINATION.'
-}
 $repository = Split-Path -Parent $PSScriptRoot
+$localEnvironmentPath = Join-Path $repository '.env.local'
+if (Test-Path -LiteralPath $localEnvironmentPath) {
+    foreach ($line in Get-Content -LiteralPath $localEnvironmentPath) {
+        $trimmed = $line.Trim()
+        if (-not $trimmed -or $trimmed.StartsWith('#')) {
+            continue
+        }
+        if ($trimmed -notmatch '^([A-Z][A-Z0-9_]*)=(.*)$') {
+            throw "Invalid entry in $localEnvironmentPath`: $line"
+        }
+        Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($Destination)) {
+    $Destination = $env:SPELLING_ADVENTURE_PUBLISH_DESTINATION
+}
+if ([string]::IsNullOrWhiteSpace($Destination)) {
+    throw 'Provide -Destination or configure SPELLING_ADVENTURE_PUBLISH_DESTINATION.'
+}
+if ([string]::IsNullOrWhiteSpace($env:SPELLING_ADVENTURE_UPDATE_SHARE_URI)) {
+    throw 'Configure SPELLING_ADVENTURE_UPDATE_SHARE_URI before publishing.'
+}
+if ([string]::IsNullOrWhiteSpace($env:SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT)) {
+    throw 'Configure SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT before publishing.'
+}
+
 $dist = Join-Path $repository 'dist'
 $appName = "Spelling-Adventure-$Version-ubuntu-x64.AppImage"
-$files = @(
-    $appName,
-    'SHA256SUMS',
-    'setup-spelling-adventure.sh',
-    'spelling-adventure-update-launch'
+$setupSource = Join-Path $repository 'deployment\ubuntu\setup-spelling-adventure.sh'
+$launcherSource = Join-Path $repository 'deployment\ubuntu\spelling-adventure-update-launch'
+$launcherTemplate = Get-Content -Raw -LiteralPath $launcherSource
+
+function ConvertTo-ShellSingleQuoted([string]$Value) {
+    return "'" + $Value.Replace("'", "'`"`"'`"`'") + "'"
+}
+
+$renderedLauncher = $launcherTemplate
+$renderedLauncher = $renderedLauncher.Replace(
+    '__SPELLING_ADVENTURE_UPDATE_SHARE_URI__',
+    (ConvertTo-ShellSingleQuoted $env:SPELLING_ADVENTURE_UPDATE_SHARE_URI)
+)
+$renderedLauncher = $renderedLauncher.Replace(
+    '__SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__',
+    (ConvertTo-ShellSingleQuoted $env:SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT)
 )
 
 $directories = @($Destination)
@@ -31,24 +68,42 @@ foreach ($directory in $directories) {
         New-Item -ItemType Directory -Path $directory | Out-Null
     }
 
-    foreach ($oldAppImage in Get-ChildItem -LiteralPath $directory -Filter 'Spelling-Adventure-*-ubuntu-x64.AppImage') {
-        if ($oldAppImage.Name -ne $appName) {
-            Remove-Item -LiteralPath $oldAppImage.FullName -Force
+    if (-not $LauncherOnly) {
+        foreach ($oldAppImage in Get-ChildItem -LiteralPath $directory -Filter 'Spelling-Adventure-*-ubuntu-x64.AppImage') {
+            if ($oldAppImage.Name -ne $appName) {
+                Remove-Item -LiteralPath $oldAppImage.FullName -Force
+            }
         }
+
+        Copy-Item -LiteralPath (Join-Path $dist $appName) -Destination (Join-Path $directory $appName) -Force
+        Copy-Item -LiteralPath (Join-Path $dist 'SHA256SUMS') -Destination (Join-Path $directory 'SHA256SUMS') -Force
     }
 
-    foreach ($file in $files) {
-        Copy-Item -LiteralPath (Join-Path $dist $file) -Destination (Join-Path $directory $file) -Force
+    Copy-Item -LiteralPath $setupSource -Destination (Join-Path $directory 'setup-spelling-adventure.sh') -Force
+    $publishedLauncher = Join-Path $directory 'spelling-adventure-update-launch'
+    if (Test-Path -LiteralPath $publishedLauncher) {
+        Copy-Item -LiteralPath $publishedLauncher -Destination "$publishedLauncher.previous" -Force
     }
+    [System.IO.File]::WriteAllText(
+        $publishedLauncher,
+        $renderedLauncher,
+        [System.Text.UTF8Encoding]::new($false)
+    )
 
-    $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dist $appName)).Hash
-    $publishedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $directory $appName)).Hash
-    if ($sourceHash -ne $publishedHash) {
-        throw "Hash mismatch after publishing to $directory"
+    if (-not $LauncherOnly) {
+        $sourceHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dist $appName)).Hash
+        $publishedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $directory $appName)).Hash
+        if ($sourceHash -ne $publishedHash) {
+            throw "Hash mismatch after publishing to $directory"
+        }
     }
 }
 
-Write-Output "Published $appName to $Destination"
+if ($LauncherOnly) {
+    Write-Output "Published migration-safe launcher to $Destination"
+} else {
+    Write-Output "Published $appName to $Destination"
+}
 if (-not [string]::IsNullOrWhiteSpace($MigrationDestination)) {
     Write-Output "Published migration bridge to $MigrationDestination"
 }

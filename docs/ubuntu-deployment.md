@@ -62,6 +62,12 @@ chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/spelling-adventure/deployment.env"
 Replace the example URIs with the family's private network share. Do not commit
 `deployment.env`.
 
+The publishing script can also embed these values into the private copy of the
+launcher on the update share. If an existing installation receives that launcher
+through self-update, its next run writes `deployment.env` with owner-only
+permissions before checking for another update. This provides a migration path
+from older launchers that contained deployment paths directly.
+
 Run the one-time setup as the child account:
 
 ```bash
@@ -77,6 +83,18 @@ that startup is already in progress. If the share is temporarily unavailable, th
 currently installed version opens offline. The launcher also refreshes its own
 updater script for future improvements.
 
+Before publishing the first AppImage built from sanitized source, publish only the
+migration-safe launcher and let each existing laptop run it once:
+
+```powershell
+Copy-Item .env.example .env.local
+# Edit the ignored .env.local with the private share values.
+.\scripts\publish-ubuntu.ps1 -Version 0.3.5 -LauncherOnly
+```
+
+The script retains the prior private launcher as
+`spelling-adventure-update-launch.previous` on the update share.
+
 Manual installation remains available:
 
 ```bash
@@ -88,7 +106,7 @@ chmod +x install-ubuntu.sh
 If FUSE is unavailable, the AppImage can run without mounting:
 
 ```bash
-"$HOME/Applications/Spelling-Adventure-0.3.5-ubuntu-x64.AppImage" \
+"$HOME/Applications/Spelling-Adventure-<version>-ubuntu-x64.AppImage" \
   --appimage-extract-and-run
 ```
 

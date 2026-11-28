@@ -60,6 +60,11 @@ environment variables rather than repository constants:
 Keep private server names, share paths, account names, databases, and generated
 student reports outside version control.
 
+For private publishing, copy `.env.example` to the ignored `.env.local` file and
+replace its placeholders. `scripts/publish-ubuntu.ps1` loads that file when it
+renders deployment artifacts. The rendered launcher can contain private bootstrap
+values on the family share, while the committed launcher remains sanitized.
+
 Before any narration reaches the student, a curriculum gate validates passage length,
 paragraph count, sentence length, Flesch-Kincaid readability, vocabulary complexity,
 conceptual depth, sentence structure, figurative language, inference demand, and age

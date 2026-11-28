@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+embedded_update_share_uri=__SPELLING_ADVENTURE_UPDATE_SHARE_URI__
+embedded_analytics_smb_root=__SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__
+if [[ "$embedded_update_share_uri" == __SPELLING_ADVENTURE_UPDATE_SHARE_URI__ ]]; then
+  embedded_update_share_uri=""
+fi
+if [[ "$embedded_analytics_smb_root" == __SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__ ]]; then
+  embedded_analytics_smb_root=""
+fi
+
 config_directory="${XDG_CONFIG_HOME:-$HOME/.config}/spelling-adventure"
 deployment_config="$config_directory/deployment.env"
 if [[ -f "$deployment_config" ]]; then
@@ -8,7 +17,23 @@ if [[ -f "$deployment_config" ]]; then
   source "$deployment_config"
 fi
 
-share_uri="${SPELLING_ADVENTURE_UPDATE_SHARE_URI:-}"
+share_uri="${SPELLING_ADVENTURE_UPDATE_SHARE_URI:-$embedded_update_share_uri}"
+analytics_smb_root="${SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT:-$embedded_analytics_smb_root}"
+if [[ -n "$analytics_smb_root" ]]; then
+  export SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT="$analytics_smb_root"
+fi
+
+if [[ ! -f "$deployment_config" && -n "$share_uri" ]]; then
+  mkdir -p "$config_directory"
+  umask 077
+  {
+    printf 'export SPELLING_ADVENTURE_UPDATE_SHARE_URI=%q\n' "$share_uri"
+    if [[ -n "$analytics_smb_root" ]]; then
+      printf 'export SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT=%q\n' "$analytics_smb_root"
+    fi
+  } >"$deployment_config"
+fi
+
 state_directory="$HOME/.local/share/spelling-adventure"
 package_directory="$state_directory/packages"
 current_directory="$state_directory/current"
