@@ -18,7 +18,7 @@
     "preview": "vite preview",
     "start": "electron dist-electron/main.js",
     "dist": "npm run build && electron-builder",
-    "dist:linux": "npm run build && electron-builder --linux AppImage --x64 --config.npmRebuild=false"
+    "dist:linux": "npm run build && electron-builder --linux AppImage --x64 --config.npmRebuild=false --publish never"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
