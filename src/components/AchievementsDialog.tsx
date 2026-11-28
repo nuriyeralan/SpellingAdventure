@@ -3,36 +3,7 @@ import type {
   AchievementAward,
   AchievementSummary,
 } from '../shared/achievements'
-
-function playAchievementJingle() {
-  try {
-    const context = new AudioContext()
-    const frequencies = [523.25, 659.25, 783.99]
-    const now = context.currentTime
-    frequencies.forEach((frequency, index) => {
-      const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      oscillator.type = 'sine'
-      oscillator.frequency.value = frequency
-      gain.gain.setValueAtTime(0, now + index * 0.13)
-      gain.gain.linearRampToValueAtTime(
-        0.12,
-        now + index * 0.13 + 0.02,
-      )
-      gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        now + index * 0.13 + 0.38,
-      )
-      oscillator.connect(gain)
-      gain.connect(context.destination)
-      oscillator.start(now + index * 0.13)
-      oscillator.stop(now + index * 0.13 + 0.4)
-    })
-    window.setTimeout(() => void context.close(), 1_000)
-  } catch {
-    // Audio celebration is optional; the visual award remains accessible.
-  }
-}
+import { playSuccessJingle } from '../audioFeedback'
 
 export function AchievementToast({
   award,
@@ -42,7 +13,7 @@ export function AchievementToast({
   onDismiss: () => void
 }) {
   useEffect(() => {
-    playAchievementJingle()
+    playSuccessJingle()
     const timeout = window.setTimeout(onDismiss, 5_500)
     return () => window.clearTimeout(timeout)
   }, [award.code, award.awardedAt, onDismiss])

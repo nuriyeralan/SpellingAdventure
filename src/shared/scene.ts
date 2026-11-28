@@ -123,4 +123,19 @@ export interface SpellingAdventureApi {
   getAchievements(): Promise<
     import('./achievements.js').AchievementSummary[]
   >
+  submitQuizAnswer(
+    request: import('./quiz.js').SubmitQuizAnswerRequest,
+  ): Promise<import('./quiz.js').QuizAttemptResult>
+  giveUpQuiz(
+    request: import('./quiz.js').QuizIdRequest,
+  ): Promise<import('./quiz.js').QuizAttemptResult>
+  skipQuiz(
+    request: import('./quiz.js').QuizIdRequest,
+  ): Promise<import('./quiz.js').QuizAttemptResult>
+  speakQuizPrompt(
+    request: import('./quiz.js').QuizIdRequest,
+  ): Promise<{
+    text: string
+    audioDataUrl: string | null
+  }>
 }

@@ -24,7 +24,9 @@ import {
   sceneSchema,
   type Scene,
   type SceneContent,
+  type VocabularyWord,
 } from '../src/shared/scene.js'
+import type { QuizCategory } from '../src/shared/quiz.js'
 import type { ContentValidation } from './contentValidation.js'
 import {
   chooseChallengeBand,
@@ -38,6 +40,39 @@ import {
 
 const nodeSqliteModule = 'node:sqlite'
 const { DatabaseSync: SqliteDatabase } = await import(nodeSqliteModule)
+
+export interface QuizSceneMaterial {
+  messageId: number
+  title: string
+  narration: string
+  vocabulary: VocabularyWord[]
+}
+
+export type StoredQuizAnswer =
+  | {
+      word: string
+      practiceSentences: string[]
+    }
+  | {
+      correctOptionId: string
+    }
+
+export interface StoredQuizSession {
+  id: string
+  adventureId: string
+  promptOrdinal: number
+  category: QuizCategory
+  questionText: string
+  answer: StoredQuizAnswer
+  options: Array<{ id: string; text: string }>
+  context: Record<string, unknown>
+  status: 'pending' | 'completed' | 'skipped'
+  gaveUp: boolean
+  wrongAttempts: number
+  guidedCompleted: number
+  attempts: number
+  createdAt: string
+}
 
 export class LearningDatabase {
   readonly #database: DatabaseSync
@@ -169,6 +204,43 @@ export class LearningDatabase {
         hidden_remaining INTEGER NOT NULL DEFAULT 0
       );
 
+      CREATE TABLE IF NOT EXISTS quiz_sessions (
+        id TEXT PRIMARY KEY,
+        student_id TEXT NOT NULL,
+        adventure_id TEXT NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+        prompt_ordinal INTEGER NOT NULL,
+        category TEXT NOT NULL CHECK (
+          category IN ('spelling', 'reading-comprehension')
+        ),
+        question_text TEXT NOT NULL,
+        answer_json TEXT NOT NULL,
+        options_json TEXT NOT NULL DEFAULT '[]',
+        context_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (
+          status IN ('pending', 'completed', 'skipped')
+        ),
+        gave_up INTEGER NOT NULL DEFAULT 0 CHECK (gave_up IN (0, 1)),
+        wrong_attempts INTEGER NOT NULL DEFAULT 0,
+        guided_completed INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT,
+        skipped_at TEXT,
+        UNIQUE(adventure_id, prompt_ordinal)
+      );
+
+      CREATE TABLE IF NOT EXISTS quiz_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        quiz_id TEXT NOT NULL REFERENCES quiz_sessions(id) ON DELETE CASCADE,
+        action TEXT NOT NULL CHECK (
+          action IN ('listen', 'answer', 'give-up', 'guided', 'skip')
+        ),
+        submitted_value TEXT,
+        selected_option_id TEXT,
+        attempt_number INTEGER NOT NULL,
+        correct INTEGER CHECK (correct IS NULL OR correct IN (0, 1)),
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
       CREATE TABLE IF NOT EXISTS achievement_prompt_events (
         analysis_id TEXT PRIMARY KEY REFERENCES idea_analyses(id) ON DELETE CASCADE,
         student_id TEXT NOT NULL,
@@ -189,6 +261,17 @@ export class LearningDatabase {
         UNIQUE(analysis_id, code)
       );
 
+      CREATE TABLE IF NOT EXISTS quiz_achievement_awards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        adventure_id TEXT NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+        quiz_id TEXT NOT NULL REFERENCES quiz_sessions(id) ON DELETE CASCADE,
+        code TEXT NOT NULL,
+        metadata_json TEXT NOT NULL DEFAULT '{}',
+        awarded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(quiz_id, code)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_spelling_attempts_analysis
         ON spelling_attempts(analysis_id);
       CREATE INDEX IF NOT EXISTS idx_learning_events_student
@@ -205,6 +288,12 @@ export class LearningDatabase {
         ON passage_feedback(adventure_id, message_id);
       CREATE INDEX IF NOT EXISTS idx_achievement_awards_student
         ON achievement_awards(student_id, awarded_at);
+      CREATE INDEX IF NOT EXISTS idx_quiz_sessions_adventure
+        ON quiz_sessions(adventure_id, prompt_ordinal);
+      CREATE INDEX IF NOT EXISTS idx_quiz_attempts_quiz
+        ON quiz_attempts(quiz_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_quiz_achievement_awards_student
+        ON quiz_achievement_awards(student_id, awarded_at);
       INSERT OR IGNORE INTO analytics_state (student_id)
         VALUES ('local-student');
       INSERT OR IGNORE INTO feedback_control (student_id)
@@ -421,6 +510,267 @@ export class LearningDatabase {
     return {
       copilotSessionId: adventure.copilot_session_id,
       context,
+    }
+  }
+
+  countAdventureScenes(adventureId: string): number {
+    const row = this.#database
+      .prepare(`
+        SELECT COUNT(*) count
+        FROM adventure_messages m
+        JOIN adventures a ON a.id = m.adventure_id
+        WHERE m.adventure_id = ? AND m.role = 'narrator'
+          AND a.student_id = 'local-student'
+          AND a.archived_at IS NULL
+      `)
+      .get(adventureId) as { count: number }
+    return row.count
+  }
+
+  getRecentQuizScenes(
+    adventureId: string,
+    limit = 4,
+  ): QuizSceneMaterial[] {
+    const rows = this.#database
+      .prepare(`
+        SELECT m.id, m.scene_json
+        FROM adventure_messages m
+        JOIN adventures a ON a.id = m.adventure_id
+        WHERE m.adventure_id = ? AND m.role = 'narrator'
+          AND m.scene_json IS NOT NULL
+          AND a.student_id = 'local-student'
+          AND a.archived_at IS NULL
+        ORDER BY m.id DESC
+        LIMIT ?
+      `)
+      .all(adventureId, limit) as Array<{
+      id: number
+      scene_json: string
+    }>
+    return rows.reverse().map((row) => {
+      const scene = sceneSchema.parse(JSON.parse(row.scene_json))
+      return {
+        messageId: row.id,
+        title: scene.title,
+        narration: scene.narration,
+        vocabulary: scene.vocabulary,
+      }
+    })
+  }
+
+  getQuizForPrompt(
+    adventureId: string,
+    promptOrdinal: number,
+  ): StoredQuizSession | undefined {
+    const row = this.#database
+      .prepare(`
+        SELECT q.*,
+               (
+                 SELECT COUNT(*)
+                 FROM quiz_attempts qa
+                 WHERE qa.quiz_id = q.id AND qa.action = 'answer'
+               ) attempts
+        FROM quiz_sessions q
+        JOIN adventures a ON a.id = q.adventure_id
+        WHERE q.adventure_id = ? AND q.prompt_ordinal = ?
+          AND q.student_id = 'local-student'
+          AND a.archived_at IS NULL
+      `)
+      .get(adventureId, promptOrdinal)
+    return row ? this.#mapQuizSession(row) : undefined
+  }
+
+  getQuiz(
+    quizId: string,
+    adventureId: string,
+  ): StoredQuizSession {
+    const row = this.#database
+      .prepare(`
+        SELECT q.*,
+               (
+                 SELECT COUNT(*)
+                 FROM quiz_attempts qa
+                 WHERE qa.quiz_id = q.id AND qa.action = 'answer'
+               ) attempts
+        FROM quiz_sessions q
+        JOIN adventures a ON a.id = q.adventure_id
+        WHERE q.id = ? AND q.adventure_id = ?
+          AND q.student_id = 'local-student'
+          AND a.archived_at IS NULL
+      `)
+      .get(quizId, adventureId)
+    if (!row) throw new Error('This quiz is no longer available.')
+    return this.#mapQuizSession(row)
+  }
+
+  createQuiz(input: {
+    adventureId: string
+    promptOrdinal: number
+    category: QuizCategory
+    questionText: string
+    answer: StoredQuizAnswer
+    options?: Array<{ id: string; text: string }>
+    context: Record<string, unknown>
+  }): StoredQuizSession {
+    const id = randomUUID()
+    this.#database
+      .prepare(`
+        INSERT INTO quiz_sessions (
+          id, student_id, adventure_id, prompt_ordinal, category,
+          question_text, answer_json, options_json, context_json
+        ) VALUES (?, 'local-student', ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        id,
+        input.adventureId,
+        input.promptOrdinal,
+        input.category,
+        input.questionText,
+        JSON.stringify(input.answer),
+        JSON.stringify(input.options ?? []),
+        JSON.stringify(input.context),
+      )
+    this.recordEvent('quiz_presented', {
+      quizId: id,
+      adventureId: input.adventureId,
+      promptOrdinal: input.promptOrdinal,
+      category: input.category,
+      question: input.questionText,
+      options: input.options ?? [],
+      answer: input.answer,
+      context: input.context,
+    })
+    return this.getQuiz(id, input.adventureId)
+  }
+
+  recordQuizAttempt(input: {
+    quizId: string
+    action: 'listen' | 'answer' | 'give-up' | 'guided' | 'skip'
+    submittedValue?: string
+    selectedOptionId?: string
+    correct?: boolean
+  }): number {
+    const row = this.#database
+      .prepare(`
+        SELECT COUNT(*) count
+        FROM quiz_attempts
+        WHERE quiz_id = ? AND action = ?
+      `)
+      .get(input.quizId, input.action) as { count: number }
+    const attemptNumber = row.count + 1
+    this.#database
+      .prepare(`
+        INSERT INTO quiz_attempts (
+          quiz_id, action, submitted_value, selected_option_id,
+          attempt_number, correct
+        ) VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        input.quizId,
+        input.action,
+        input.submittedValue ?? null,
+        input.selectedOptionId ?? null,
+        attemptNumber,
+        input.correct === undefined ? null : input.correct ? 1 : 0,
+      )
+    this.recordEvent('quiz_attempted', {
+      quizId: input.quizId,
+      action: input.action,
+      submittedValue: input.submittedValue,
+      selectedOptionId: input.selectedOptionId,
+      attemptNumber,
+      correct: input.correct,
+    })
+    return attemptNumber
+  }
+
+  incrementQuizWrongAttempts(quizId: string): void {
+    this.#database
+      .prepare(`
+        UPDATE quiz_sessions
+        SET wrong_attempts = wrong_attempts + 1
+        WHERE id = ? AND status = 'pending'
+      `)
+      .run(quizId)
+  }
+
+  markQuizGaveUp(quizId: string): void {
+    this.#database
+      .prepare(`
+        UPDATE quiz_sessions
+        SET gave_up = 1
+        WHERE id = ? AND status = 'pending'
+      `)
+      .run(quizId)
+  }
+
+  setQuizGuidedCompleted(quizId: string, completed: number): void {
+    this.#database
+      .prepare(`
+        UPDATE quiz_sessions
+        SET guided_completed = ?
+        WHERE id = ? AND status = 'pending'
+      `)
+      .run(completed, quizId)
+  }
+
+  completeQuiz(quizId: string): void {
+    this.#database
+      .prepare(`
+        UPDATE quiz_sessions
+        SET status = 'completed', completed_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'pending'
+      `)
+      .run(quizId)
+    this.recordEvent('quiz_completed', { quizId })
+  }
+
+  skipQuiz(quizId: string): void {
+    this.#database
+      .prepare(`
+        UPDATE quiz_sessions
+        SET status = 'skipped', skipped_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'pending'
+      `)
+      .run(quizId)
+    this.recordEvent('quiz_skipped', { quizId })
+  }
+
+  #mapQuizSession(row: unknown): StoredQuizSession {
+    const quiz = row as {
+      id: string
+      adventure_id: string
+      prompt_ordinal: number
+      category: QuizCategory
+      question_text: string
+      answer_json: string
+      options_json: string
+      context_json: string
+      status: StoredQuizSession['status']
+      gave_up: number
+      wrong_attempts: number
+      guided_completed: number
+      attempts: number
+      created_at: string
+    }
+    return {
+      id: quiz.id,
+      adventureId: quiz.adventure_id,
+      promptOrdinal: quiz.prompt_ordinal,
+      category: quiz.category,
+      questionText: quiz.question_text,
+      answer: JSON.parse(quiz.answer_json) as StoredQuizAnswer,
+      options: JSON.parse(quiz.options_json) as Array<{
+        id: string
+        text: string
+      }>,
+      context: JSON.parse(quiz.context_json) as Record<string, unknown>,
+      status: quiz.status,
+      gaveUp: quiz.gave_up === 1,
+      wrongAttempts: quiz.wrong_attempts,
+      guidedCompleted: quiz.guided_completed,
+      attempts: quiz.attempts,
+      createdAt: quiz.created_at,
     }
   }
 
@@ -871,6 +1221,53 @@ export class LearningDatabase {
     return awarded
   }
 
+  awardQuizAchievement(input: {
+    quizId: string
+    adventureId: string
+    code: string
+    metadata: Record<string, unknown>
+  }): AchievementAward[] {
+    const definition = achievementCatalog.find(
+      (achievement) => achievement.code === input.code,
+    )
+    if (!definition) return []
+    const result = this.#database
+      .prepare(`
+        INSERT OR IGNORE INTO quiz_achievement_awards (
+          student_id, adventure_id, quiz_id, code, metadata_json
+        ) VALUES ('local-student', ?, ?, ?, ?)
+      `)
+      .run(
+        input.adventureId,
+        input.quizId,
+        input.code,
+        JSON.stringify(input.metadata),
+      )
+    if (result.changes === 0) return []
+    const aggregate = this.#database
+      .prepare(`
+        SELECT COUNT(*) total_count, MAX(awarded_at) awarded_at
+        FROM (
+          SELECT awarded_at
+          FROM achievement_awards
+          WHERE student_id = 'local-student' AND code = ?
+          UNION ALL
+          SELECT awarded_at
+          FROM quiz_achievement_awards
+          WHERE student_id = 'local-student' AND code = ?
+        )
+      `)
+      .get(input.code, input.code) as {
+      total_count: number
+      awarded_at: string
+    }
+    return [{
+      ...definition,
+      awardedAt: aggregate.awarded_at,
+      totalCount: aggregate.total_count,
+    }]
+  }
+
   getAchievementSummaries(): AchievementSummary[] {
     const aggregates = new Map(
       (
@@ -879,8 +1276,15 @@ export class LearningDatabase {
             SELECT code, COUNT(*) total_count,
                    MIN(awarded_at) first_awarded_at,
                    MAX(awarded_at) last_awarded_at
-            FROM achievement_awards
-            WHERE student_id = 'local-student'
+            FROM (
+              SELECT code, awarded_at
+              FROM achievement_awards
+              WHERE student_id = 'local-student'
+              UNION ALL
+              SELECT code, awarded_at
+              FROM quiz_achievement_awards
+              WHERE student_id = 'local-student'
+            )
             GROUP BY code
           `)
           .all() as Array<{

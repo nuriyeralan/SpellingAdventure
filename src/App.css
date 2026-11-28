@@ -96,7 +96,8 @@ select {
 .scene-card,
 .narration-card,
 .prompt-box,
-.spelling-practice {
+.spelling-practice,
+.quiz-panel {
   border: 1px solid #ddd0bf;
   border-radius: 24px;
   background: rgba(255, 253, 248, 0.92);
@@ -568,6 +569,143 @@ button:disabled {
 .spelling-practice {
   margin-top: 20px;
   padding: 28px;
+}
+
+.quiz-panel {
+  margin-top: 20px;
+  border-color: #b7cbd4;
+  padding: 28px;
+  background:
+    linear-gradient(135deg, rgba(235, 246, 248, 0.96), rgba(255, 249, 235, 0.96));
+}
+
+.quiz-panel h2 {
+  margin: 5px 0 12px;
+  color: #25334b;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.8rem;
+}
+
+.quiz-category {
+  margin: 0;
+  color: #a64e28;
+  font-size: 0.8rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.quiz-listen-button,
+.quiz-reading-actions button,
+.quiz-spelling-form button,
+.quiz-attempt-actions button {
+  border: 0;
+  border-radius: 11px;
+  padding: 11px 16px;
+  color: #fff;
+  background: #3f6b83;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.quiz-listen-button {
+  margin: 8px 0 18px;
+}
+
+.quiz-spelling-form {
+  margin-top: 16px;
+}
+
+.quiz-spelling-form label {
+  display: block;
+  margin-bottom: 8px;
+  color: #4c4944;
+  font-weight: 750;
+}
+
+.quiz-spelling-form > div {
+  display: flex;
+  gap: 10px;
+}
+
+.quiz-spelling-form input {
+  flex: 1;
+  min-width: 0;
+  border: 2px solid #b8cbd3;
+  border-radius: 11px;
+  padding: 10px 12px;
+  color: #25334b;
+  background: #fff;
+  font: inherit;
+}
+
+.quiz-attempt-actions,
+.quiz-reading-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.quiz-attempt-actions span {
+  color: #756b60;
+  font-size: 0.82rem;
+}
+
+.quiz-attempt-actions button,
+.quiz-skip-button {
+  color: #7d3e2c !important;
+  background: #f5dfd4 !important;
+}
+
+.quiz-panel fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  border: 0;
+  padding: 0;
+}
+
+.quiz-panel legend {
+  margin-bottom: 8px;
+  color: #4c4944;
+  font-weight: 750;
+}
+
+.quiz-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid #d5c7b6;
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: #35445a;
+  background: #fffdf8;
+  cursor: pointer;
+}
+
+.quiz-option:has(input:checked) {
+  border-color: #527d93;
+  outline: 2px solid rgba(82, 125, 147, 0.2);
+  background: #edf5f7;
+}
+
+.quiz-option input {
+  margin-top: 4px;
+}
+
+.quiz-feedback {
+  margin: 16px 0 0;
+  border-left: 4px solid #d2763f;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #493910;
+  background: #fff5df;
+  font-weight: 750;
+}
+
+.quiz-guided-spelling {
+  margin-top: 16px;
 }
 
 .spelling-practice h2 {
@@ -1261,6 +1399,13 @@ button:disabled {
   }
 
   .spelling-word > div {
+    flex-direction: column;
+  }
+
+  .quiz-spelling-form > div,
+  .quiz-attempt-actions,
+  .quiz-reading-actions {
+    align-items: stretch;
     flex-direction: column;
   }
 

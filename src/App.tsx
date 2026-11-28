@@ -12,6 +12,7 @@ import {
   AchievementsDialog,
 } from './components/AchievementsDialog'
 import { SpellingPracticePanel } from './components/SpellingPracticePanel'
+import { QuizPanel } from './components/QuizPanel'
 import type { AchievementAward } from './shared/achievements'
 import type {
   AdventureMessage,
@@ -20,6 +21,7 @@ import type {
   SpellingPractice,
   SpellingRetryResult,
 } from './shared/learning'
+import type { Quiz, QuizAttemptResult } from './shared/quiz'
 import type { Scene, VocabularyWord } from './shared/scene'
 import './App.css'
 
@@ -335,6 +337,7 @@ function App() {
   const [error, setError] = useState<string>()
   const [studyWord, setStudyWord] = useState<VocabularyWord>()
   const [spellingPractice, setSpellingPractice] = useState<SpellingPractice>()
+  const [quiz, setQuiz] = useState<Quiz>()
   const [capability, setCapability] = useState<CapabilitySummary>()
   const [adventure, setAdventure] = useState<AdventureSnapshot>()
   const [messages, setMessages] = useState<AdventureMessage[]>([])
@@ -356,6 +359,7 @@ function App() {
     setPrompt(snapshot.messages.length === 0 ? starterPrompt : '')
     setCapability(undefined)
     setSpellingPractice(undefined)
+    setQuiz(undefined)
     setError(undefined)
   }
 
@@ -398,8 +402,10 @@ function App() {
         prompt,
         gradeLevel,
       })
-      setPrompt('')
-      if (result.status === 'scene-ready') {
+      if (result.status === 'quiz-required') {
+        setQuiz(result.quiz)
+      } else if (result.status === 'scene-ready') {
+        setPrompt('')
         setScene(result.scene)
         appendTurn(studentMessage, result.scene)
         setCapability(result.capability)
@@ -410,6 +416,7 @@ function App() {
           ...result.achievements,
         ])
       } else {
+        setPrompt('')
         setCapability(result.practice.capability)
         setSpellingPractice(result.practice)
         setPendingStudentMessage(studentMessage)
@@ -442,6 +449,17 @@ function App() {
     } else {
       setSpellingPractice(result.practice)
     }
+  }
+
+  function completeQuiz(
+    result: Extract<QuizAttemptResult, { status: 'completed' }>,
+  ) {
+    setQuiz(undefined)
+    setAchievementQueue((current) => [
+      ...current,
+      ...result.achievements,
+    ])
+    void submitIdea()
   }
 
   function recordVocabularyInteraction(
@@ -556,7 +574,7 @@ function App() {
             <select
               value={gradeLevel}
               onChange={(event) => setGradeLevel(Number(event.target.value))}
-              disabled={isGenerating}
+              disabled={isGenerating || Boolean(quiz)}
             >
               {Array.from({ length: 8 }, (_, index) => index + 1).map((grade) => (
                 <option key={grade} value={grade}>
@@ -666,34 +684,42 @@ function App() {
         </aside>
       )}
 
-      <form className="prompt-box" onSubmit={submit}>
-        <label htmlFor="adventure-prompt">
-          {scene ? 'What should happen next?' : 'Your story idea'}
-        </label>
-        <div>
-          <textarea
-            id="adventure-prompt"
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Describe what you want to happen next."
-            maxLength={1000}
-            disabled={isGenerating || Boolean(spellingPractice)}
-            required
-          />
-          <button
-            type="submit"
-            disabled={isGenerating || Boolean(spellingPractice) || !prompt.trim()}
-          >
-            {isGenerating
-              ? 'Imagining…'
-              : scene
-                ? 'Continue the adventure'
-                : 'Create my scene'}
-          </button>
-        </div>
-        {error && <p className="error-message">{error}</p>}
-        <p className="auth-note">Uses the signed-in GitHub Copilot account on this computer.</p>
-      </form>
+      {quiz ? (
+        <QuizPanel
+          quiz={quiz}
+          onQuizChange={setQuiz}
+          onComplete={completeQuiz}
+        />
+      ) : (
+        <form className="prompt-box" onSubmit={submit}>
+          <label htmlFor="adventure-prompt">
+            {scene ? 'What should happen next?' : 'Your story idea'}
+          </label>
+          <div>
+            <textarea
+              id="adventure-prompt"
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              placeholder="Describe what you want to happen next."
+              maxLength={1000}
+              disabled={isGenerating || Boolean(spellingPractice)}
+              required
+            />
+            <button
+              type="submit"
+              disabled={isGenerating || Boolean(spellingPractice) || !prompt.trim()}
+            >
+              {isGenerating
+                ? 'Imagining…'
+                : scene
+                  ? 'Continue the adventure'
+                  : 'Create my scene'}
+            </button>
+          </div>
+          {error && <p className="error-message">{error}</p>}
+          <p className="auth-note">Uses the signed-in GitHub Copilot account on this computer.</p>
+        </form>
+      )}
 
       {spellingPractice && (
         <SpellingPracticePanel

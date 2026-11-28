@@ -4,7 +4,7 @@
   "author": "Spelling Adventure",
   "desktopName": "spelling-adventure.desktop",
   "private": true,
-  "version": "0.3.5",
+  "version": "0.4.0",
   "type": "module",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -14,6 +14,7 @@
     "build": "tsc -b && vite build && npm run build:main",
     "build:main": "tsup",
     "lint": "oxlint",
+    "test": "node --test electron/quizPolicy.test.ts && esbuild electron/quizDatabase.test.ts --bundle --platform=node --format=esm --target=node24 --outfile=node_modules/.cache/spelling-adventure-tests/quizDatabase.test.mjs && node node_modules/.cache/spelling-adventure-tests/quizDatabase.test.mjs",
     "preview": "vite preview",
     "start": "electron dist-electron/main.js",
     "dist": "npm run build && electron-builder",

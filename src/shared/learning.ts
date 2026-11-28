@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Scene } from './scene.js'
 import type { AchievementAward } from './achievements.js'
+import type { Quiz } from './quiz.js'
 
 const ideaAnalysisBase = {
   normalizedIdea: z.string().min(1).max(1000),
@@ -96,6 +97,10 @@ export type IdeaSubmissionResult =
   | {
       status: 'needs-spelling-practice'
       practice: SpellingPractice
+    }
+  | {
+      status: 'quiz-required'
+      quiz: Quiz
     }
 
 export type SpellingRetryResult =

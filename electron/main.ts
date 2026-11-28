@@ -8,12 +8,15 @@ import {
   type PermissionRequestResult,
   type ResponseSchema,
 } from '@microsoft/copilot-sdk'
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { z } from 'zod'
-import { LearningDatabase } from './learningDatabase.js'
+import {
+  LearningDatabase,
+  type StoredQuizSession,
+} from './learningDatabase.js'
 import { LocalSpeechRecognizer } from './localSpeech.js'
 import { syncAnalyticsDatabase } from './analyticsSync.js'
 import { synthesizeSpeech } from './speechSynthesis.js'
@@ -63,6 +66,20 @@ import {
   type Scene,
   type SceneContent,
 } from '../src/shared/scene.js'
+import type {
+  Quiz,
+  QuizAttemptResult,
+  QuizIdRequest,
+  SubmitQuizAnswerRequest,
+} from '../src/shared/quiz.js'
+import {
+  GUIDED_SPELLING_REQUIRED,
+  canGiveUpSpelling,
+  canSkipReading,
+  nextPromptOrdinal,
+  normalizeQuizSpelling,
+  requiresQuizBeforePrompt,
+} from './quizPolicy.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const developmentServerUrl = process.env.VITE_DEV_SERVER_URL
@@ -106,6 +123,53 @@ const passageFeedbackSchema = z.object({
   messageId: z.number().int().positive(),
   feedback: z.enum(['too_easy', 'too_hard']),
 })
+const quizIdRequestSchema = z.object({
+  quizId: z.string().uuid(),
+})
+const quizAnswerRequestSchema = quizIdRequestSchema.extend({
+  answer: z.string().trim().min(1).max(200),
+})
+const spellingQuizResponseSchema = z.object({
+  word: z.string(),
+  practiceSentences: z.array(z.string()),
+})
+const spellingQuizSchema = z.object({
+  word: z.string().min(2).max(60),
+  practiceSentences: z.array(z.string().min(1).max(300)).length(3),
+})
+const readingQuizResponseSchema = z.object({
+  question: z.string(),
+  options: z.array(
+    z.object({
+      text: z.string(),
+      isCorrect: z.boolean(),
+    }),
+  ),
+})
+const readingQuizSchema = z.object({
+  question: z.string().min(1).max(500),
+  options: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(300),
+        isCorrect: z.boolean(),
+      }),
+    )
+    .length(5),
+}).superRefine((value, context) => {
+  if (new Set(value.options.map((option) => option.text.trim().toLocaleLowerCase())).size !== 5) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Reading quiz options must be unique.',
+    })
+  }
+  if (value.options.filter((option) => option.isCorrect).length !== 1) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Reading quiz must have exactly one correct option.',
+    })
+  }
+})
 
 interface PendingWord {
   id: string
@@ -139,6 +203,7 @@ let imageSessionAdventureId: string | undefined
 let activeAdventureId: string | undefined
 let educatorSession: CopilotSession | undefined
 let contentReviewerSession: CopilotSession | undefined
+let quizSession: CopilotSession | undefined
 let learningDatabase: LearningDatabase
 let speechRecognizer: LocalSpeechRecognizer
 let modelConfiguration: ModelConfiguration
@@ -447,6 +512,32 @@ async function recoverAdventureSession(): Promise<CopilotSession> {
 async function recoverEducatorSession(): Promise<CopilotSession> {
   educatorSession = undefined
   return getEducatorSession()
+}
+
+async function getQuizSession(): Promise<CopilotSession> {
+  if (quizSession) return quizSession
+
+  quizSession = await (await getClient()).createSession({
+    ...getSessionModelOptions(modelConfiguration),
+    clientName: 'Spelling Adventure Quiz Guide',
+    tools: { availableTools: [] },
+    systemMessage: {
+      mode: 'append',
+      content: `You are a careful elementary literacy educator creating short story quizzes.
+For spelling quizzes, choose exactly one supplied vocabulary word that is age-appropriate,
+useful, and challenging without being obscure. Return the supplied spelling exactly and write
+three child-friendly practice sentences that contain that exact word.
+For reading comprehension, use only facts explicitly established in the supplied recent scenes.
+Create one clear question with exactly five distinct choices and exactly one correct choice.
+Distractors must be plausible but unambiguously wrong. Never use trick questions or outside facts.`,
+    },
+  })
+  return quizSession
+}
+
+async function recoverQuizSession(): Promise<CopilotSession> {
+  quizSession = undefined
+  return getQuizSession()
 }
 
 async function recoverContentReviewerSession(): Promise<CopilotSession> {
@@ -1145,6 +1236,406 @@ function spellingPractice(pending: PendingIdea): SpellingPractice {
   }
 }
 
+function publicQuiz(quiz: StoredQuizSession): Quiz {
+  if (quiz.category === 'spelling') {
+    if (!('word' in quiz.answer)) {
+      throw new Error('The saved spelling quiz is invalid.')
+    }
+    return {
+      id: quiz.id,
+      category: 'spelling',
+      promptOrdinal: quiz.promptOrdinal,
+      attempts: quiz.attempts,
+      canGiveUp: canGiveUpSpelling(quiz.attempts),
+      guidedPractice: quiz.gaveUp
+        ? {
+            word: quiz.answer.word,
+            spelledLetters: Array.from(
+              quiz.answer.word.toLocaleUpperCase(),
+            ).join(' · '),
+            sentences: quiz.answer.practiceSentences,
+            completed: quiz.guidedCompleted,
+            required: GUIDED_SPELLING_REQUIRED,
+          }
+        : undefined,
+    }
+  }
+  if (!('correctOptionId' in quiz.answer)) {
+    throw new Error('The saved reading quiz is invalid.')
+  }
+  return {
+    id: quiz.id,
+    category: 'reading-comprehension',
+    promptOrdinal: quiz.promptOrdinal,
+    question: quiz.questionText,
+    options: quiz.options,
+    attempts: quiz.attempts,
+    canSkip: canSkipReading(quiz.wrongAttempts),
+  }
+}
+
+async function createSpellingQuiz(
+  adventureId: string,
+  promptOrdinal: number,
+): Promise<Quiz> {
+  const scenes = learningDatabase.getRecentQuizScenes(adventureId)
+  const candidates = [
+    ...new Map(
+      scenes
+        .flatMap((scene) => scene.vocabulary)
+        .map((word) => [word.word.toLocaleLowerCase(), word]),
+    ).values(),
+  ]
+  if (candidates.length === 0) {
+    throw new Error('No recent vocabulary is available for a spelling quiz.')
+  }
+  const selected = await sendStructuredWithRetry(
+    await getQuizSession(),
+    {
+      prompt: `Choose one spelling-test word from these exact recent-story vocabulary entries:
+${JSON.stringify(
+  candidates.map((word) => ({
+    word: word.word,
+    complexityScore: word.complexityScore,
+    meanings: word.definitions.map((definition) => definition.meaning),
+  })),
+)}
+
+Return the chosen word exactly as supplied and exactly three original practice sentences.
+Every practice sentence must contain the exact chosen word.`,
+      displayPrompt: '[Prepare spelling quiz]',
+    },
+    spellingQuizResponseSchema,
+    (value) => {
+      const parsed = spellingQuizSchema.parse(value)
+      const candidate = candidates.find(
+        (word) =>
+          word.word.toLocaleLowerCase() ===
+          parsed.word.toLocaleLowerCase(),
+      )
+      if (!candidate) {
+        throw new Error('The quiz guide chose a word outside the supplied vocabulary.')
+      }
+      if (
+        parsed.practiceSentences.some(
+          (sentence) =>
+            !sentence
+              .toLocaleLowerCase()
+              .includes(candidate.word.toLocaleLowerCase()),
+        )
+      ) {
+        throw new Error('Every quiz practice sentence must contain the chosen word.')
+      }
+      return {
+        word: candidate.word,
+        practiceSentences: parsed.practiceSentences,
+      }
+    },
+    'spelling-quiz-generation',
+    recoverQuizSession,
+  )
+  return publicQuiz(
+    learningDatabase.createQuiz({
+      adventureId,
+      promptOrdinal,
+      category: 'spelling',
+      questionText: 'Listen carefully, then spell the word.',
+      answer: selected,
+      context: {
+        sceneMessageIds: scenes.map((scene) => scene.messageId),
+        sceneTitles: scenes.map((scene) => scene.title),
+      },
+    }),
+  )
+}
+
+async function createReadingQuiz(
+  adventureId: string,
+  promptOrdinal: number,
+): Promise<Quiz> {
+  const scenes = learningDatabase.getRecentQuizScenes(adventureId)
+  if (scenes.length === 0) {
+    throw new Error('No recent story scenes are available for a reading quiz.')
+  }
+  const generated = await sendStructuredWithRetry(
+    await getQuizSession(),
+    {
+      prompt: `Create one reading-comprehension question from these recent story scenes:
+${JSON.stringify(
+  scenes.map((scene) => ({
+    title: scene.title,
+    narration: scene.narration,
+  })),
+)}
+
+The answer must be explicit in the supplied scenes. Return exactly five distinct choices and mark
+exactly one as correct.`,
+      displayPrompt: '[Prepare reading-comprehension quiz]',
+    },
+    readingQuizResponseSchema,
+    (value) => readingQuizSchema.parse(value),
+    'reading-quiz-generation',
+    recoverQuizSession,
+  )
+  const options = generated.options.map((option, index) => ({
+    id: `choice-${index + 1}`,
+    text: option.text,
+  }))
+  const correctIndex = generated.options.findIndex(
+    (option) => option.isCorrect,
+  )
+  return publicQuiz(
+    learningDatabase.createQuiz({
+      adventureId,
+      promptOrdinal,
+      category: 'reading-comprehension',
+      questionText: generated.question,
+      answer: {
+        correctOptionId: options[correctIndex].id,
+      },
+      options,
+      context: {
+        sceneMessageIds: scenes.map((scene) => scene.messageId),
+        sceneTitles: scenes.map((scene) => scene.title),
+      },
+    }),
+  )
+}
+
+async function requiredQuizBeforePrompt(
+  adventureId: string,
+): Promise<Quiz | undefined> {
+  const sceneCount = learningDatabase.countAdventureScenes(adventureId)
+  if (!requiresQuizBeforePrompt(sceneCount)) return undefined
+
+  const promptOrdinal = nextPromptOrdinal(sceneCount)
+  const existing = learningDatabase.getQuizForPrompt(
+    adventureId,
+    promptOrdinal,
+  )
+  if (existing) {
+    return existing.status === 'pending'
+      ? publicQuiz(existing)
+      : undefined
+  }
+  return randomInt(2) === 0
+    ? createSpellingQuiz(adventureId, promptOrdinal)
+    : createReadingQuiz(adventureId, promptOrdinal)
+}
+
+function getPendingQuiz(quizId: string): StoredQuizSession {
+  if (!activeAdventureId) {
+    throw new Error('Start or resume an adventure first.')
+  }
+  const quiz = learningDatabase.getQuiz(quizId, activeAdventureId)
+  if (quiz.status !== 'pending') {
+    throw new Error('This quiz is already complete.')
+  }
+  return quiz
+}
+
+function quizCompletion(
+  quiz: StoredQuizSession,
+  correct: boolean,
+  skipped: boolean,
+  feedback: string,
+  achievementCode?: string,
+): QuizAttemptResult {
+  if (skipped) {
+    learningDatabase.skipQuiz(quiz.id)
+  } else {
+    learningDatabase.completeQuiz(quiz.id)
+  }
+  const achievements =
+    achievementCode && correct
+      ? learningDatabase.awardQuizAchievement({
+          quizId: quiz.id,
+          adventureId: quiz.adventureId,
+          code: achievementCode,
+          metadata: {
+            category: quiz.category,
+            promptOrdinal: quiz.promptOrdinal,
+          },
+        })
+      : []
+  return {
+    status: 'completed',
+    correct,
+    skipped,
+    feedback,
+    achievements,
+  }
+}
+
+function submitQuizAnswer(
+  input: SubmitQuizAnswerRequest,
+): QuizAttemptResult {
+  const request = quizAnswerRequestSchema.parse(input)
+  const quiz = getPendingQuiz(request.quizId)
+
+  if (quiz.category === 'spelling') {
+    if (!('word' in quiz.answer)) {
+      throw new Error('The saved spelling quiz is invalid.')
+    }
+    const correct =
+      normalizeQuizSpelling(request.answer) ===
+      normalizeQuizSpelling(quiz.answer.word)
+    if (quiz.gaveUp) {
+      learningDatabase.recordQuizAttempt({
+        quizId: quiz.id,
+        action: 'guided',
+        submittedValue: request.answer,
+        correct,
+      })
+      const completed = correct
+        ? quiz.guidedCompleted + 1
+        : quiz.guidedCompleted
+      learningDatabase.setQuizGuidedCompleted(quiz.id, completed)
+      if (completed >= GUIDED_SPELLING_REQUIRED) {
+        return quizCompletion(
+          quiz,
+          true,
+          false,
+          'Excellent practice! You spelled the word correctly three times.',
+        )
+      }
+      const refreshed = learningDatabase.getQuiz(quiz.id, quiz.adventureId)
+      return {
+        status: 'pending',
+        quiz: publicQuiz(refreshed),
+        correct,
+        feedback: correct
+          ? `Correct! Spell it correctly ${GUIDED_SPELLING_REQUIRED - completed} more ${GUIDED_SPELLING_REQUIRED - completed === 1 ? 'time' : 'times'}.`
+          : 'Not quite. Look carefully at each letter and type the word again.',
+        achievements: [],
+      }
+    }
+
+    const attemptNumber = learningDatabase.recordQuizAttempt({
+      quizId: quiz.id,
+      action: 'answer',
+      submittedValue: request.answer,
+      correct,
+    })
+    if (correct) {
+      return quizCompletion(
+        quiz,
+        true,
+        false,
+        'Correct! You spelled the quiz word.',
+        attemptNumber === 1 ? 'spelling-quiz-ace' : undefined,
+      )
+    }
+    const refreshed = learningDatabase.getQuiz(quiz.id, quiz.adventureId)
+    return {
+      status: 'pending',
+      quiz: publicQuiz(refreshed),
+      correct: false,
+      feedback: canGiveUpSpelling(refreshed.attempts)
+        ? 'That word is still tricky. Try again, or choose I give up for guided practice.'
+        : 'Good attempt. Listen carefully and try spelling the word again.',
+      achievements: [],
+    }
+  }
+
+  if (!('correctOptionId' in quiz.answer)) {
+    throw new Error('The saved reading quiz is invalid.')
+  }
+  if (!quiz.options.some((option) => option.id === request.answer)) {
+    throw new Error('Choose one of the available answers.')
+  }
+  const correct = request.answer === quiz.answer.correctOptionId
+  const attemptNumber = learningDatabase.recordQuizAttempt({
+    quizId: quiz.id,
+    action: 'answer',
+    selectedOptionId: request.answer,
+    correct,
+  })
+  if (correct) {
+    return quizCompletion(
+      quiz,
+      true,
+      false,
+      'Correct! You understood what happened in the story.',
+      attemptNumber === 1 ? 'comprehension-quiz-ace' : undefined,
+    )
+  }
+  learningDatabase.incrementQuizWrongAttempts(quiz.id)
+  const refreshed = learningDatabase.getQuiz(quiz.id, quiz.adventureId)
+  return {
+    status: 'pending',
+    quiz: publicQuiz(refreshed),
+    correct: false,
+    feedback: canSkipReading(refreshed.wrongAttempts)
+      ? 'Not quite. Try another answer, or skip this question.'
+      : 'Not quite. Read the choices carefully and try again.',
+    achievements: [],
+  }
+}
+
+function giveUpQuiz(input: QuizIdRequest): QuizAttemptResult {
+  const request = quizIdRequestSchema.parse(input)
+  const quiz = getPendingQuiz(request.quizId)
+  if (quiz.category !== 'spelling' || !canGiveUpSpelling(quiz.attempts)) {
+    throw new Error('Try spelling the word three times before giving up.')
+  }
+  learningDatabase.recordQuizAttempt({
+    quizId: quiz.id,
+    action: 'give-up',
+    correct: false,
+  })
+  learningDatabase.markQuizGaveUp(quiz.id)
+  const refreshed = learningDatabase.getQuiz(quiz.id, quiz.adventureId)
+  return {
+    status: 'pending',
+    quiz: publicQuiz(refreshed),
+    correct: false,
+    feedback: 'Here is the word and its spelling. Type it correctly three times to continue.',
+    achievements: [],
+  }
+}
+
+function skipQuiz(input: QuizIdRequest): QuizAttemptResult {
+  const request = quizIdRequestSchema.parse(input)
+  const quiz = getPendingQuiz(request.quizId)
+  if (
+    quiz.category !== 'reading-comprehension' ||
+    !canSkipReading(quiz.wrongAttempts)
+  ) {
+    throw new Error('Try answering the question twice before skipping it.')
+  }
+  learningDatabase.recordQuizAttempt({
+    quizId: quiz.id,
+    action: 'skip',
+  })
+  return quizCompletion(
+    quiz,
+    false,
+    true,
+    'Question skipped. Your adventure can continue.',
+  )
+}
+
+async function speakQuizPrompt(input: QuizIdRequest): Promise<{
+  text: string
+  audioDataUrl: string | null
+}> {
+  const request = quizIdRequestSchema.parse(input)
+  const quiz = getPendingQuiz(request.quizId)
+  if (quiz.category !== 'spelling' || !('word' in quiz.answer)) {
+    throw new Error('This quiz does not have a spelling prompt.')
+  }
+  learningDatabase.recordQuizAttempt({
+    quizId: quiz.id,
+    action: 'listen',
+  })
+  const text = `Spell the word: ${quiz.answer.word}`
+  return {
+    text,
+    audioDataUrl: await synthesizeSpeech(text),
+  }
+}
+
 async function submitIdea(
   request: SubmitIdeaRequest,
 ): Promise<IdeaSubmissionResult> {
@@ -1156,6 +1647,13 @@ async function submitIdea(
     throw new Error('Start or resume an adventure first.')
   }
   const gradeLevel = gradeLevelSchema.parse(request.gradeLevel)
+  const quiz = await requiredQuizBeforePrompt(activeAdventureId)
+  if (quiz) {
+    return {
+      status: 'quiz-required',
+      quiz,
+    }
+  }
   const session = await getEducatorSession()
   const existingStoryContext = learningDatabase.getAdventureRuntime(
     activeAdventureId,
@@ -1625,6 +2123,42 @@ ipcMain.handle(
       'learning:guided-spelling',
       'Your correct practice is still here, but the next story scene was not ready. Press Check my practice again to continue.',
       () => submitGuidedPractice(input),
+    ),
+)
+ipcMain.handle(
+  'learning:quiz-answer',
+  (_event, input: SubmitQuizAnswerRequest) =>
+    handleStudentRequest(
+      'learning:quiz-answer',
+      'The learning guide could not check that quiz answer. Please try again.',
+      () => submitQuizAnswer(input),
+    ),
+)
+ipcMain.handle(
+  'learning:quiz-give-up',
+  (_event, input: QuizIdRequest) =>
+    handleStudentRequest(
+      'learning:quiz-give-up',
+      'Guided spelling practice could not be opened. Please try again.',
+      () => giveUpQuiz(input),
+    ),
+)
+ipcMain.handle(
+  'learning:quiz-skip',
+  (_event, input: QuizIdRequest) =>
+    handleStudentRequest(
+      'learning:quiz-skip',
+      'The question could not be skipped. Please try again.',
+      () => skipQuiz(input),
+    ),
+)
+ipcMain.handle(
+  'learning:quiz-speak',
+  (_event, input: QuizIdRequest) =>
+    handleStudentRequest(
+      'learning:quiz-speak',
+      'The spelling word could not be pronounced. Please try again.',
+      () => speakQuizPrompt(input),
     ),
 )
 ipcMain.handle(

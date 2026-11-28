@@ -86,17 +86,24 @@ const tables = new Set(
 const sceneIdeaSelection = ideaColumns.has('scene_idea')
   ? 'scene_idea'
   : 'NULL AS scene_idea'
+const activitySources = [
+  'SELECT MAX(updated_at) activity_at FROM adventures',
+  'SELECT MAX(created_at) FROM adventure_messages',
+  'SELECT MAX(created_at) FROM learning_events',
+  'SELECT MAX(created_at) FROM idea_analyses',
+  'SELECT MAX(created_at) FROM spelling_attempts',
+  'SELECT MAX(created_at) FROM word_interactions',
+]
+if (tables.has('quiz_sessions')) {
+  activitySources.push('SELECT MAX(created_at) FROM quiz_sessions')
+}
+if (tables.has('quiz_attempts')) {
+  activitySources.push('SELECT MAX(created_at) FROM quiz_attempts')
+}
 const latestActivityAt =
   one(
     `SELECT MAX(activity_at) latest_activity
-     FROM (
-       SELECT MAX(updated_at) activity_at FROM adventures
-       UNION ALL SELECT MAX(created_at) FROM adventure_messages
-       UNION ALL SELECT MAX(created_at) FROM learning_events
-       UNION ALL SELECT MAX(created_at) FROM idea_analyses
-       UNION ALL SELECT MAX(created_at) FROM spelling_attempts
-       UNION ALL SELECT MAX(created_at) FROM word_interactions
-     )`,
+     FROM (${activitySources.join(' UNION ALL ')})`,
   )?.latest_activity ?? analyticsSince
 const recentActivitySince =
   one(

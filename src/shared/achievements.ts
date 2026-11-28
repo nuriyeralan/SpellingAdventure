@@ -55,4 +55,6 @@ export const achievementCatalog: AchievementDefinition[] = [
   { code: 'word-explorer-5', title: 'Word Explorer', description: 'Opened five detailed word workshops.', icon: '🔍', category: 'milestone', repeatable: false },
   { code: 'word-explorer-15', title: 'Word Researcher', description: 'Opened fifteen detailed word workshops.', icon: '🔬', category: 'milestone', repeatable: false },
   { code: 'word-explorer-30', title: 'Word Scholar', description: 'Opened thirty detailed word workshops.', icon: '🎓', category: 'milestone', repeatable: false },
+  { code: 'spelling-quiz-ace', title: 'Spelling Quiz Ace', description: 'Spelled a quiz word correctly on the first try.', icon: '🐝', category: 'learning', repeatable: true },
+  { code: 'comprehension-quiz-ace', title: 'Story Quiz Ace', description: 'Answered a reading-comprehension question correctly on the first try.', icon: '💡', category: 'learning', repeatable: true },
 ]

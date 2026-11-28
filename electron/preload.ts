@@ -39,6 +39,14 @@ const api: SpellingAdventureApi = {
   setPassageFeedback: (request) =>
     invoke('learning:passage-feedback', request),
   getAchievements: () => invoke('learning:achievements', undefined),
+  submitQuizAnswer: (request) =>
+    invoke('learning:quiz-answer', request),
+  giveUpQuiz: (request) =>
+    invoke('learning:quiz-give-up', request),
+  skipQuiz: (request) =>
+    invoke('learning:quiz-skip', request),
+  speakQuizPrompt: (request) =>
+    invoke('learning:quiz-speak', request),
 }
 
 contextBridge.exposeInMainWorld('spellingAdventure', api)

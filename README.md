@@ -37,6 +37,14 @@ unsuccessful attempts, the student may say the intended word. A local Whisper mo
 transcribes the recording on the device; raw audio is not stored or sent to Copilot.
 Learning analysis and spelling outcomes are stored locally in SQLite.
 
+Before every fourth story prompt, the application presents a randomly selected
+literacy quiz. Spelling quizzes use agent-selected vocabulary from recent scenes,
+allow unlimited pronunciation replay, and require either a correct spelling or
+three correct guided-practice spellings after giving up. Reading-comprehension
+quizzes ask one five-choice question about the latest four scenes and permit
+skipping after two incorrect answers. Quiz questions, attempts, outcomes, skips,
+give-ups, and first-try achievements are stored locally for learning analytics.
+
 Agent sessions default to GPT-5.6 Sol with the long-context tier (at least one
 million tokens) and `low` reasoning effort, which is the model catalog's fastest
 reasoning mode. Each account receives an editable `model-config.json` in the
