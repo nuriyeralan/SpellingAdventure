@@ -26,6 +26,10 @@ original scene artwork. Individual narration words can be clicked to hear their
 pronunciation. Challenging words can be clicked again to open definitions, synonyms,
 examples, letter-by-letter spelling, and typing practice.
 
+The **Brave words to try** list is a grade-relative subset of that vocabulary.
+It excludes likely proper names and words below the passage's complexity band,
+keeps at most twelve high-value choices, and preserves their narration order.
+
 The home screen provides **Embark Adventure** and **Saved Adventures**. Every accepted
 student idea, narrated scene, generated image, grade level, and Copilot session ID is
 saved locally. Resuming restores the visible transcript and reconnects the original

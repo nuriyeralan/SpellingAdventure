@@ -23,6 +23,7 @@ import type {
 } from './shared/learning'
 import type { Quiz, QuizAttemptResult } from './shared/quiz'
 import { GRADE_LEVELS } from './shared/grade'
+import { selectBraveWords } from './shared/braveWords'
 import type { Scene, VocabularyWord } from './shared/scene'
 import './App.css'
 
@@ -547,6 +548,8 @@ function App() {
     )
   }
 
+  const braveWords = scene ? selectBraveWords(scene) : []
+
   return (
     <main>
       <header className="app-header">
@@ -611,10 +614,11 @@ function App() {
               onStudy={setStudyWord}
               onInteraction={recordVocabularyInteraction}
             />
-            <div className="focus-words">
-              <h3>Brave words to try</h3>
-              <div>
-                {scene.vocabulary.map((entry) => (
+            {braveWords.length > 0 && (
+              <div className="focus-words">
+                <h3>Brave words to try</h3>
+                <div>
+                  {braveWords.map((entry) => (
                   <button
                     type="button"
                     key={entry.word}
@@ -630,9 +634,10 @@ function App() {
                   >
                     {entry.word}
                   </button>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
             <PassageFeedback
               scene={scene}
               onChange={applyPassageFeedback}

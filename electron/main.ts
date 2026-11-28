@@ -84,6 +84,7 @@ import {
   normalizeQuizSpelling,
   requiresQuizBeforePrompt,
 } from './quizPolicy.js'
+import { selectBraveWordsForGrade } from '../src/shared/braveWords.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const developmentServerUrl = process.env.VITE_DEV_SERVER_URL
@@ -773,7 +774,7 @@ Required story direction:
 ${prompt}
 
 The revision must explicitly restore every item in missingRequiredDetails while preserving all
-other required facts. Return the full structured scene. Every non-trivial narration word must have a vocabulary entry
+other required facts. Return the full structured scene. Every non-trivial narration word except proper names must have a vocabulary entry
 with canonicalForm, complexityScore, definitions, synonyms, and examples.`,
       displayPrompt: '[Revise scene before student release]',
     },
@@ -957,7 +958,7 @@ Student idea or choice: ${prompt}
 ${standardSummary}
 
 Create the complete structured scene to meet these competencies. Select colors and visual elements
-that clearly represent the narration. Identify every non-trivial word in the narration in vocabulary.
+that clearly represent the narration. Identify every non-trivial word except proper names in the narration in vocabulary.
 Each vocabulary entry must be a single word spelled exactly as it appears in the narration. For each
 entry, provide its lowercase dictionary canonicalForm and a complexityScore from 1 (very familiar)
 to 10 (advanced). Include each distinct meaning used or useful in this context, synonyms, and 1 or
@@ -1289,12 +1290,23 @@ async function createSpellingQuiz(
   const candidates = [
     ...new Map(
       scenes
-        .flatMap((scene) => scene.vocabulary)
+        .flatMap((scene) =>
+          selectBraveWordsForGrade(
+            scene.vocabulary,
+            scene.narration,
+            scene.operatingGrade,
+          ),
+        )
         .map((word) => [word.word.toLocaleLowerCase(), word]),
     ).values(),
   ]
   if (candidates.length === 0) {
-    throw new Error('No recent vocabulary is available for a spelling quiz.')
+    learningDatabase.recordEvent('spelling_quiz_unavailable', {
+      adventureId,
+      promptOrdinal,
+      reason: 'No grade-appropriate recent vocabulary was available.',
+    })
+    return createReadingQuiz(adventureId, promptOrdinal)
   }
   const selected = await sendStructuredWithRetry(
     await getQuizSession(),

@@ -50,6 +50,7 @@ export interface QuizSceneMaterial {
   title: string
   narration: string
   vocabulary: VocabularyWord[]
+  operatingGrade: number
 }
 
 export type StoredQuizAnswer =
@@ -558,6 +559,7 @@ export class LearningDatabase {
         title: scene.title,
         narration: scene.narration,
         vocabulary: scene.vocabulary,
+        operatingGrade: scene.readingLevel?.operatingGrade ?? 4,
       }
     })
   }
