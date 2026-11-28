@@ -38,6 +38,8 @@ const median = (values) => {
     ? (usable[middle - 1] + usable[middle]) / 2
     : usable[middle]
 }
+const percentage = (count, total) =>
+  total === 0 ? null : (Number(count) / Number(total)) * 100
 const promptWordSet = (value) =>
   new Set(
     (
@@ -515,6 +517,141 @@ const recentVocabularyMastery = [...vocabularyMasteryByWord.values()]
       left.word.localeCompare(right.word),
   )
 
+const hasQuizAnalytics =
+  tables.has('quiz_sessions') && tables.has('quiz_attempts')
+const quizAttempts = hasQuizAnalytics
+  ? all(
+      `SELECT qa.quiz_id, qa.action, qa.submitted_value,
+              qa.selected_option_id, qa.attempt_number, qa.correct,
+              qa.created_at
+       FROM quiz_attempts qa
+       JOIN quiz_sessions q ON q.id = qa.quiz_id
+       WHERE q.created_at >= ?
+       ORDER BY qa.created_at, qa.id`,
+      analyticsSince,
+    )
+  : []
+const quizAttemptsByQuiz = new Map()
+for (const attempt of quizAttempts) {
+  const attempts = quizAttemptsByQuiz.get(attempt.quiz_id) ?? []
+  attempts.push(attempt)
+  quizAttemptsByQuiz.set(attempt.quiz_id, attempts)
+}
+const quizSessions = hasQuizAnalytics
+  ? all(
+      `SELECT id, prompt_ordinal, category, question_text, answer_json,
+              options_json, status, gave_up, wrong_attempts,
+              guided_completed, created_at, completed_at, skipped_at
+       FROM quiz_sessions
+       WHERE created_at >= ?
+       ORDER BY created_at, id`,
+      analyticsSince,
+    ).map((quiz) => {
+      const attempts = quizAttemptsByQuiz.get(quiz.id) ?? []
+      const answerAttempts = attempts.filter(
+        (attempt) => attempt.action === 'answer',
+      )
+      const answer = JSON.parse(quiz.answer_json)
+      const options = JSON.parse(quiz.options_json)
+      return {
+        ...quiz,
+        answer,
+        options,
+        attempts,
+        answerAttempts,
+        firstTryCorrect: answerAttempts[0]?.correct === 1,
+        eventualCorrect: quiz.status === 'completed',
+        skipped: quiz.status === 'skipped',
+        gaveUp: quiz.gave_up === 1,
+        listenCount: attempts.filter(
+          (attempt) => attempt.action === 'listen',
+        ).length,
+        guidedAttempts: attempts.filter(
+          (attempt) => attempt.action === 'guided',
+        ),
+      }
+    })
+  : []
+const readingQuizzes = quizSessions.filter(
+  (quiz) => quiz.category === 'reading-comprehension',
+)
+const spellingQuizzes = quizSessions.filter(
+  (quiz) => quiz.category === 'spelling',
+)
+const quizWasRecentlyActive = (quiz) => {
+  const activityTimes = [
+    quiz.created_at,
+    ...quiz.attempts.map((attempt) => attempt.created_at),
+  ].map(timestampToMilliseconds)
+  return activityTimes.some(
+    (timestamp) =>
+      timestamp >= recentActivityStartMs &&
+      timestamp <= latestActivityMs,
+  )
+}
+const recentReadingQuizzes = readingQuizzes.filter(quizWasRecentlyActive)
+const recentSpellingQuizzes = spellingQuizzes.filter(quizWasRecentlyActive)
+const readingQuizSummary = {
+  total: readingQuizzes.length,
+  firstTryCorrect: readingQuizzes.filter(
+    (quiz) => quiz.firstTryCorrect,
+  ).length,
+  eventualCorrect: readingQuizzes.filter(
+    (quiz) => quiz.eventualCorrect,
+  ).length,
+  skipped: readingQuizzes.filter((quiz) => quiz.skipped).length,
+}
+const spellingQuizSummary = {
+  total: spellingQuizzes.length,
+  firstTryCorrect: spellingQuizzes.filter(
+    (quiz) => quiz.firstTryCorrect,
+  ).length,
+  completedWithoutGiveUp: spellingQuizzes.filter(
+    (quiz) => quiz.eventualCorrect && !quiz.gaveUp,
+  ).length,
+  gaveUp: spellingQuizzes.filter((quiz) => quiz.gaveUp).length,
+  averageAttempts: average(
+    spellingQuizzes.map((quiz) => quiz.answerAttempts.length),
+  ),
+}
+const quizBuckets = (quizzes) => [
+  ...quizzes.reduce((buckets, quiz) => {
+    const bucket = fourHourBucket(quiz.created_at)
+    const existing = buckets.get(bucket) ?? []
+    existing.push(quiz)
+    buckets.set(bucket, existing)
+    return buckets
+  }, new Map()),
+].map(([start, items]) => ({
+  start,
+  label: formatBucketLabel(start),
+  quizzes: items.length,
+  firstTryRate: percentage(
+    items.filter((quiz) => quiz.firstTryCorrect).length,
+    items.length,
+  ),
+  eventualCorrectRate: percentage(
+    items.filter((quiz) => quiz.eventualCorrect).length,
+    items.length,
+  ),
+  skippedRate: percentage(
+    items.filter((quiz) => quiz.skipped).length,
+    items.length,
+  ),
+  completedWithoutGiveUpRate: percentage(
+    items.filter(
+      (quiz) => quiz.eventualCorrect && !quiz.gaveUp,
+    ).length,
+    items.length,
+  ),
+  gaveUpRate: percentage(
+    items.filter((quiz) => quiz.gaveUp).length,
+    items.length,
+  ),
+}))
+const readingQuizBuckets = quizBuckets(readingQuizzes)
+const spellingQuizBuckets = quizBuckets(spellingQuizzes)
+
 const passageFeedback = tables.has('passage_feedback')
   ? all(
       `SELECT f.message_id, f.feedback, f.updated_at, f.applied_at,
@@ -732,6 +869,8 @@ const chartData = {
   passageBuckets,
   responseBuckets,
   vocabularyBuckets,
+  readingQuizBuckets,
+  spellingQuizBuckets,
 }
 const serializedChartData = JSON.stringify(chartData).replaceAll(
   '<',
@@ -811,6 +950,90 @@ ${
         )
         .join('')
     : '<p>No current difficulty feedback has been recorded.</p>'
+}
+</div>
+</details>
+</section>
+
+<section class="section">
+<h2>Reading comprehension quizzes</h2>
+<p class="chart-title">First-try, eventual-correct, and skip rates for story-comprehension questions. The chart covers the entire reporting dataset in four-hour windows; the drilldown shows quiz activity from the latest 24 hours of app activity.</p>
+<div class="metrics">
+  <div class="metric"><strong>${readingQuizSummary.total}</strong><span>Questions presented</span></div>
+  <div class="metric"><strong>${readingQuizSummary.firstTryCorrect}</strong><span>Correct on the first try</span></div>
+  <div class="metric"><strong>${readingQuizSummary.eventualCorrect}</strong><span>Eventually answered correctly</span></div>
+  <div class="metric"><strong>${readingQuizSummary.skipped}</strong><span>Questions skipped</span></div>
+</div>
+<div class="legend"><span style="--color:#4c8865">First-try correct rate</span><span style="--color:#527d93">Eventual correct rate</span><span style="--color:#a9473f">Skip rate</span></div>
+${
+  readingQuizzes.length
+    ? '<svg id="reading-quiz-chart" class="chart" viewBox="0 0 960 320" role="img" aria-label="Reading comprehension quiz performance over time"></svg>'
+    : '<p>No reading-comprehension quizzes have been recorded yet.</p>'
+}
+<details class="reading-quiz-detail">
+<summary>Recent reading-comprehension quiz detail · Last 24 hours of app activity</summary>
+<div class="feedback-detail-body">
+<p>Activity window: ${escapeHtml(
+    formatDate(recentActivitySince),
+  )} through ${escapeHtml(formatDate(latestActivityAt))}.</p>
+${
+  recentReadingQuizzes.length
+    ? recentReadingQuizzes
+        .map((quiz) => {
+          const correctOption = quiz.options.find(
+            (option) => option.id === quiz.answer.correctOptionId,
+          )
+          return `<details class="feedback-detail">
+  <summary>
+    <span>Prompt ${quiz.prompt_ordinal} · ${escapeHtml(quiz.question_text)}</span>
+    <span class="pill ${quiz.firstTryCorrect ? 'good' : quiz.skipped ? 'warning' : quiz.eventualCorrect ? 'good' : 'error'}">${
+      quiz.firstTryCorrect
+        ? 'First try'
+        : quiz.skipped
+          ? 'Skipped'
+          : quiz.eventualCorrect
+            ? 'Correct'
+            : 'Pending'
+    }</span>
+  </summary>
+  <div class="feedback-detail-body">
+    <p><strong>Presented:</strong> ${escapeHtml(formatDate(quiz.created_at))}</p>
+    <h3>Answer choices</h3>
+    <ul>${quiz.options
+      .map(
+        (option) =>
+          `<li>${escapeHtml(option.text)}${
+            option.id === quiz.answer.correctOptionId
+              ? ' <span class="good">· Correct answer</span>'
+              : ''
+          }</li>`,
+      )
+      .join('')}</ul>
+    <p><strong>Correct answer:</strong> ${escapeHtml(
+      correctOption?.text ?? 'Unavailable',
+    )}</p>
+    <h3>Submitted answers</h3>
+    ${table(
+      ['Time', 'Selected answer', 'Result'],
+      quiz.answerAttempts.length
+        ? quiz.answerAttempts.map((attempt) => [
+            escapeHtml(formatDate(attempt.created_at)),
+            escapeHtml(
+              quiz.options.find(
+                (option) => option.id === attempt.selected_option_id,
+              )?.text ?? attempt.selected_option_id ?? '—',
+            ),
+            attempt.correct
+              ? '<span class="good">Correct</span>'
+              : '<span class="warning">Incorrect</span>',
+          ])
+        : [['—', 'No answer submitted', 'Pending']],
+    )}
+  </div>
+</details>`
+        })
+        .join('')
+    : '<p>No reading-comprehension quiz activity was recorded in this window.</p>'
 }
 </div>
 </details>
@@ -1026,6 +1249,86 @@ ${table(
 </details>
 </section>
 
+<section class="section">
+<h2>Spelling tests</h2>
+<p class="chart-title">First-try success, completion without giving up, and give-up rates for scheduled vocabulary spelling tests. The chart covers the entire reporting dataset in four-hour windows; the drilldown shows quiz activity from the latest 24 hours of app activity.</p>
+<div class="metrics">
+  <div class="metric"><strong>${spellingQuizSummary.total}</strong><span>Spelling tests presented</span></div>
+  <div class="metric"><strong>${spellingQuizSummary.firstTryCorrect}</strong><span>Correct on the first try</span></div>
+  <div class="metric"><strong>${spellingQuizSummary.gaveUp}</strong><span>Tests entering guided practice</span></div>
+  <div class="metric"><strong>${formatNumber(
+    spellingQuizSummary.averageAttempts,
+  )}</strong><span>Average spelling attempts before success or give-up</span></div>
+</div>
+<div class="legend"><span style="--color:#4c8865">First-try correct rate</span><span style="--color:#527d93">Completed without give-up rate</span><span style="--color:#a9473f">Give-up rate</span></div>
+${
+  spellingQuizzes.length
+    ? '<svg id="spelling-quiz-chart" class="chart" viewBox="0 0 960 320" role="img" aria-label="Spelling test performance over time"></svg>'
+    : '<p>No spelling tests have been recorded yet.</p>'
+}
+<details class="spelling-quiz-detail">
+<summary>Recent spelling-test detail · Last 24 hours of app activity</summary>
+<div class="feedback-detail-body">
+<p>Activity window: ${escapeHtml(
+    formatDate(recentActivitySince),
+  )} through ${escapeHtml(formatDate(latestActivityAt))}.</p>
+${
+  recentSpellingQuizzes.length
+    ? recentSpellingQuizzes
+        .map((quiz) => `<details class="feedback-detail">
+  <summary>
+    <span>Prompt ${quiz.prompt_ordinal} · ${escapeHtml(
+      quiz.answer.word ?? 'Spelling word unavailable',
+    )}</span>
+    <span class="pill ${quiz.firstTryCorrect ? 'good' : quiz.gaveUp ? 'warning' : quiz.eventualCorrect ? 'good' : 'error'}">${
+      quiz.firstTryCorrect
+        ? 'First try'
+        : quiz.gaveUp
+          ? 'Guided practice'
+          : quiz.eventualCorrect
+            ? 'Correct'
+            : 'Pending'
+    }</span>
+  </summary>
+  <div class="feedback-detail-body">
+    <p><strong>Presented:</strong> ${escapeHtml(formatDate(quiz.created_at))}</p>
+    <p><strong>Times replayed:</strong> ${quiz.listenCount}</p>
+    <p><strong>Gave up:</strong> ${quiz.gaveUp ? 'Yes' : 'No'}</p>
+    <p><strong>Guided-practice progress:</strong> ${quiz.guided_completed} of 3 correct</p>
+    <h3>Spelling attempts</h3>
+    ${table(
+      ['Time', 'Phase', 'Student entry', 'Attempt', 'Result'],
+      quiz.attempts.filter(
+        (attempt) =>
+          attempt.action === 'answer' ||
+          attempt.action === 'guided',
+      ).length
+        ? quiz.attempts
+            .filter(
+              (attempt) =>
+                attempt.action === 'answer' ||
+                attempt.action === 'guided',
+            )
+            .map((attempt) => [
+              escapeHtml(formatDate(attempt.created_at)),
+              attempt.action === 'guided' ? 'Guided practice' : 'Quiz answer',
+              escapeHtml(attempt.submitted_value ?? '—'),
+              attempt.attempt_number,
+              attempt.correct
+                ? '<span class="good">Correct</span>'
+                : '<span class="warning">Incorrect</span>',
+            ])
+        : [['—', '—', 'No spelling submitted', '—', 'Pending']],
+    )}
+  </div>
+</details>`)
+        .join('')
+    : '<p>No spelling-test activity was recorded in this window.</p>'
+}
+</div>
+</details>
+</section>
+
 <footer>Private educational record · Generated locally from ${escapeHtml(
   path.basename(databasePath),
 )}</footer>
@@ -1034,13 +1337,13 @@ ${table(
 const data=${serializedChartData};
 const colors=['#527d93','#d2763f','#4c8865','#a9473f'];
 function lineChart(id,series,yMin=0,yMax=10,labels=[]){
-  const svg=document.getElementById(id),W=960,H=320,p={l:52,r:24,t:22,b:42},w=W-p.l-p.r,h=H-p.t-p.b;
-  const count=Math.max(2,...series.map(s=>s.values.length));
+  const svg=document.getElementById(id);if(!svg)return;const W=960,H=320,p={l:52,r:24,t:22,b:42},w=W-p.l-p.r,h=H-p.t-p.b;
+  const dataCount=Math.max(0,...series.map(s=>s.values.length)),count=Math.max(2,dataCount);
   const x=i=>p.l+(i/(count-1))*w,y=v=>p.t+h-((v-yMin)/(yMax-yMin))*h;
   let html='';
   for(let tick=yMin;tick<=yMax;tick+=Math.max(1,(yMax-yMin)/5)){html+=\`<line x1="\${p.l}" y1="\${y(tick)}" x2="\${W-p.r}" y2="\${y(tick)}" stroke="#e5ddd1"/><text x="\${p.l-8}" y="\${y(tick)+4}" text-anchor="end" fill="#68717b" font-size="12">\${tick.toFixed(tick%1?1:0)}</text>\`}
   series.forEach((s,si)=>{const points=s.values.map((v,i)=>v==null?null:\`\${x(i)},\${y(v)}\`).filter(Boolean).join(' ');html+=\`<polyline points="\${points}" fill="none" stroke="\${s.color||colors[si]}" stroke-width="3"/>\`;s.values.forEach((v,i)=>{if(v!=null)html+=\`<circle cx="\${x(i)}" cy="\${y(v)}" r="3.5" fill="\${s.color||colors[si]}"><title>\${s.name} \${i+1}: \${Number(v).toFixed(1)}</title></circle>\`})});
-  for(let i=0;i<count;i++){if(i===0||i===count-1||i%Math.ceil(count/8)===0){const label=labels[i]??String(i+1);html+=\`<text x="\${x(i)}" y="\${H-15}" text-anchor="middle" fill="#68717b" font-size="10">\${xmlEscape(label)}</text>\`}}
+  for(let i=0;i<dataCount;i++){if(i===0||i===dataCount-1||i%Math.ceil(dataCount/8)===0){const label=labels[i]??String(i+1);html+=\`<text x="\${x(i)}" y="\${H-15}" text-anchor="middle" fill="#68717b" font-size="10">\${xmlEscape(label)}</text>\`}}
   svg.innerHTML=html;
 }
 function xmlEscape(value){return String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
@@ -1070,6 +1373,11 @@ function deliveredGradeChart(id,items){
   svg.innerHTML=html;
 }
 deliveredGradeChart('delivered-grade-chart',data.passageBuckets);
+lineChart('reading-quiz-chart',[
+  {name:'First-try correct rate',values:data.readingQuizBuckets.map(x=>x.firstTryRate),color:'#4c8865'},
+  {name:'Eventual correct rate',values:data.readingQuizBuckets.map(x=>x.eventualCorrectRate),color:'#527d93'},
+  {name:'Skip rate',values:data.readingQuizBuckets.map(x=>x.skippedRate),color:'#a9473f'}
+],0,100,data.readingQuizBuckets.map(x=>x.label));
 lineChart('prompt-grade-chart',[
   {name:'Estimated prompt grade',values:data.responseBuckets.map(x=>x.estimatedGrade),color:'#d2763f'}
 ],0,10,data.responseBuckets.map(x=>x.label));
@@ -1082,6 +1390,11 @@ lineChart('prompt-spelling-chart',[
   {name:'Distinct spelling challenges',values:data.responseBuckets.map(x=>x.spellingChallenges),color:'#527d93'},
   {name:'Spelling attempts to clear',values:data.responseBuckets.map(x=>x.spellingAttempts),color:'#a9473f'}
 ],0,10,data.responseBuckets.map(x=>x.label));
+lineChart('spelling-quiz-chart',[
+  {name:'First-try correct rate',values:data.spellingQuizBuckets.map(x=>x.firstTryRate),color:'#4c8865'},
+  {name:'Completed without give-up rate',values:data.spellingQuizBuckets.map(x=>x.completedWithoutGiveUpRate),color:'#527d93'},
+  {name:'Give-up rate',values:data.spellingQuizBuckets.map(x=>x.gaveUpRate),color:'#a9473f'}
+],0,100,data.spellingQuizBuckets.map(x=>x.label));
 lineChart('vocabulary-chart',[
   {name:'Vocabulary complexity',values:data.vocabularyBuckets.map(x=>x.averageComplexity),color:'#527d93'},
   {name:'Help interactions per scene',values:data.vocabularyBuckets.map(x=>x.averageHelpInteractions),color:'#d2763f'}
