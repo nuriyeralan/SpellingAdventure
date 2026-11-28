@@ -702,6 +702,7 @@ function App() {
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
               placeholder="Describe what you want to happen next."
+              rows={8}
               maxLength={1000}
               disabled={isGenerating || Boolean(spellingPractice)}
               required
