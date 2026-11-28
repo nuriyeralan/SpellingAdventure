@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+config_directory="${XDG_CONFIG_HOME:-$HOME/.config}/spelling-adventure"
+deployment_config="$config_directory/deployment.env"
+if [[ -f "$deployment_config" ]]; then
+  # shellcheck source=/dev/null
+  source "$deployment_config"
+fi
+
+share_uri="${SPELLING_ADVENTURE_UPDATE_SHARE_URI:-}"
+state_directory="$HOME/.local/share/spelling-adventure"
+package_directory="$state_directory/packages"
+current_directory="$state_directory/current"
+previous_directory="$state_directory/previous"
+staging_directory="$state_directory/staging"
+version_file="$state_directory/installed-version"
+log_file="$state_directory/launcher.log"
+lock_file="$state_directory/update.lock"
+progress_pipe="$state_directory/progress.$$"
+progress_pid=""
+progress_open=false
+
+mkdir -p "$state_directory" "$package_directory"
+
+notify() {
+  notify-send --app-name="Spelling Adventure" "Spelling Adventure" "$1" \
+    2>/dev/null || true
+}
+
+show_already_starting() {
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --info \
+      --title="Spelling Adventure" \
+      --text="Spelling Adventure is already starting." \
+      --timeout=4 \
+      2>/dev/null || true
+  else
+    notify "Spelling Adventure is already starting."
+  fi
+}
+
+start_progress() {
+  if command -v zenity >/dev/null 2>&1; then
+    rm -f "$progress_pipe"
+    mkfifo "$progress_pipe"
+    zenity --progress \
+      --pulsate \
+      --auto-close \
+      --no-cancel \
+      --width=440 \
+      --title="Spelling Adventure" \
+      --text="Checking for updates…" \
+      <"$progress_pipe" 2>/dev/null &
+    progress_pid=$!
+    exec 8>"$progress_pipe"
+    progress_open=true
+  else
+    notify "Checking for updates…"
+  fi
+}
+
+set_status() {
+  if [[ "$progress_open" == true ]]; then
+    printf '# %s\n' "$1" >&8 2>/dev/null || true
+  else
+    notify "$1"
+  fi
+}
+
+finish_progress() {
+  if [[ "$progress_open" == true ]]; then
+    exec 8>&-
+    wait "$progress_pid" 2>/dev/null || true
+    rm -f "$progress_pipe"
+    progress_open=false
+  fi
+}
+
+launch_current() {
+  if [[ ! -x "$current_directory/AppRun" ]]; then
+    set_status "No installed version is available. Ask a grown-up for help."
+    sleep 3
+    finish_progress
+    exit 1
+  fi
+
+  set_status "Launching Spelling Adventure…"
+  sleep 1
+  finish_progress
+  nohup "$current_directory/AppRun" \
+    >>"$state_directory/application.log" 2>&1 &
+}
+
+handle_error() {
+  exit_code=$?
+  trap - ERR
+  rm -rf "$staging_directory"
+  if [[ -x "$current_directory/AppRun" ]]; then
+    set_status "The update failed. Opening the installed version…"
+    sleep 2
+    launch_current
+  elif [[ -x "$previous_directory/AppRun" ]]; then
+    mv "$previous_directory" "$current_directory"
+    set_status "Restoring the previous version…"
+    sleep 2
+    launch_current
+  else
+    set_status "Installation failed. Ask a grown-up for help."
+    sleep 4
+    finish_progress
+  fi
+  exit "$exit_code"
+}
+
+exec 9>"$lock_file"
+if ! flock -n 9; then
+  show_already_starting
+  exit 0
+fi
+
+exec >>"$log_file" 2>&1
+trap handle_error ERR
+start_progress
+if [[ -z "$share_uri" ]]; then
+  set_status "No update server is configured. Opening the installed version…"
+  sleep 2
+  launch_current
+  exit 0
+fi
+set_status "Checking the family update server…"
+
+latest_package="$(
+  gio list "$share_uri" 2>/dev/null |
+    grep -E '^Spelling-Adventure-[0-9][0-9.]*-ubuntu-x64\.AppImage$' |
+    sort -V |
+    tail -n 1
+)" || true
+
+if [[ -z "$latest_package" ]]; then
+  set_status "The update server is offline. Opening the installed version…"
+  sleep 2
+  launch_current
+  exit 0
+fi
+
+latest_version="$(
+  printf '%s\n' "$latest_package" |
+    sed -E 's/^Spelling-Adventure-([0-9.]+)-ubuntu-x64\.AppImage$/\1/'
+)"
+installed_version="$(cat "$version_file" 2>/dev/null || true)"
+
+if [[ "$latest_version" != "$installed_version" ]]; then
+  set_status "Downloading version $latest_version…"
+
+  package_path="$package_directory/$latest_package"
+  checksum_path="$package_directory/SHA256SUMS"
+  temporary_package="$package_path.download"
+  temporary_checksum="$checksum_path.download"
+
+  rm -f "$temporary_package" "$temporary_checksum"
+  gio copy "$share_uri/$latest_package" "$temporary_package"
+  gio copy "$share_uri/SHA256SUMS" "$temporary_checksum"
+  mv "$temporary_package" "$package_path"
+  mv "$temporary_checksum" "$checksum_path"
+
+  set_status "Verifying the download…"
+  (
+    cd "$package_directory"
+    grep -F "$latest_package" SHA256SUMS >SHA256SUMS.selected
+    sha256sum -c SHA256SUMS.selected
+    rm SHA256SUMS.selected
+  )
+
+  set_status "Installing version $latest_version…"
+  rm -rf "$staging_directory" "$package_directory/squashfs-root"
+  chmod +x "$package_path"
+  (
+    cd "$package_directory"
+    "$package_path" --appimage-extract >/dev/null
+  )
+  mv "$package_directory/squashfs-root" "$staging_directory"
+
+  chmod +x "$staging_directory/AppRun" "$staging_directory/spellingadventure"
+  find "$staging_directory" -type f \
+    \( -name copilot-runtime -o -name rg -o -name tgrep \) \
+    -exec chmod +x {} +
+
+  rm -rf "$previous_directory"
+  if [[ -d "$current_directory" ]]; then
+    mv "$current_directory" "$previous_directory"
+  fi
+  mv "$staging_directory" "$current_directory"
+  printf '%s\n' "$latest_version" >"$version_file"
+  set_status "Version $latest_version is ready."
+fi
+
+set_status "Refreshing the launcher…"
+self_path="$HOME/.local/bin/spelling-adventure-update-launch"
+self_update="$state_directory/spelling-adventure-update-launch.new"
+rm -f "$self_update"
+if gio copy "$share_uri/spelling-adventure-update-launch" "$self_update" 2>/dev/null; then
+  chmod +x "$self_update"
+  if ! cmp -s "$self_update" "$self_path"; then
+    mv "$self_update" "$self_path"
+  else
+    rm "$self_update"
+  fi
+fi
+
+launch_current
