@@ -1341,7 +1341,7 @@ function lineChart(id,series,yMin=0,yMax=10,labels=[]){
   const dataCount=Math.max(0,...series.map(s=>s.values.length)),count=Math.max(2,dataCount);
   const x=i=>p.l+(i/(count-1))*w,y=v=>p.t+h-((v-yMin)/(yMax-yMin))*h;
   let html='';
-  for(let tick=yMin;tick<=yMax;tick+=Math.max(1,(yMax-yMin)/5)){html+=\`<line x1="\${p.l}" y1="\${y(tick)}" x2="\${W-p.r}" y2="\${y(tick)}" stroke="#e5ddd1"/><text x="\${p.l-8}" y="\${y(tick)+4}" text-anchor="end" fill="#68717b" font-size="12">\${tick.toFixed(tick%1?1:0)}</text>\`}
+  for(let tick=yMin;tick<=yMax;tick+=Math.max(1,Math.ceil((yMax-yMin)/5))){html+=\`<line x1="\${p.l}" y1="\${y(tick)}" x2="\${W-p.r}" y2="\${y(tick)}" stroke="#e5ddd1"/><text x="\${p.l-8}" y="\${y(tick)+4}" text-anchor="end" fill="#68717b" font-size="12">\${tick.toFixed(tick%1?1:0)}</text>\`}
   series.forEach((s,si)=>{const points=s.values.map((v,i)=>v==null?null:\`\${x(i)},\${y(v)}\`).filter(Boolean).join(' ');html+=\`<polyline points="\${points}" fill="none" stroke="\${s.color||colors[si]}" stroke-width="3"/>\`;s.values.forEach((v,i)=>{if(v!=null)html+=\`<circle cx="\${x(i)}" cy="\${y(v)}" r="3.5" fill="\${s.color||colors[si]}"><title>\${s.name} \${i+1}: \${Number(v).toFixed(1)}</title></circle>\`})});
   for(let i=0;i<dataCount;i++){if(i===0||i===dataCount-1||i%Math.ceil(dataCount/8)===0){const label=labels[i]??String(i+1);html+=\`<text x="\${x(i)}" y="\${H-15}" text-anchor="middle" fill="#68717b" font-size="10">\${xmlEscape(label)}</text>\`}}
   svg.innerHTML=html;
@@ -1357,9 +1357,9 @@ function makeSortable(table){
 }
 document.querySelectorAll('.sortable-table').forEach(makeSortable);
 function deliveredGradeChart(id,items){
-  const svg=document.getElementById(id),W=960,H=340,p={l:52,r:24,t:42,b:54},w=W-p.l-p.r,h=H-p.t-p.b,count=Math.max(1,items.length),x=i=>count===1?p.l+w/2:p.l+(i/(count-1))*w,y=v=>p.t+h-(Number(v)/10)*h;
+  const svg=document.getElementById(id),W=960,H=340,p={l:52,r:24,t:42,b:54},w=W-p.l-p.r,h=H-p.t-p.b,count=Math.max(1,items.length),x=i=>count===1?p.l+w/2:p.l+(i/(count-1))*w,y=v=>p.t+h-(Number(v)/12)*h;
   let html='';
-  for(let tick=0;tick<=10;tick+=2){html+=\`<line x1="\${p.l}" y1="\${y(tick)}" x2="\${W-p.r}" y2="\${y(tick)}" stroke="#e5ddd1"/><text x="\${p.l-8}" y="\${y(tick)+4}" text-anchor="end" fill="#68717b" font-size="12">\${tick}</text>\`}
+  for(let tick=0;tick<=12;tick+=2){html+=\`<line x1="\${p.l}" y1="\${y(tick)}" x2="\${W-p.r}" y2="\${y(tick)}" stroke="#e5ddd1"/><text x="\${p.l-8}" y="\${y(tick)+4}" text-anchor="end" fill="#68717b" font-size="12">\${tick}</text>\`}
   const delivered=items.map((item,i)=>item.deliveredGrade==null?null:\`\${x(i)},\${y(item.deliveredGrade)}\`).filter(Boolean).join(' ');
   html+=\`<polyline points="\${delivered}" fill="none" stroke="#527d93" stroke-width="3"/>\`;
   items.forEach((item,i)=>{
@@ -1380,7 +1380,7 @@ lineChart('reading-quiz-chart',[
 ],0,100,data.readingQuizBuckets.map(x=>x.label));
 lineChart('prompt-grade-chart',[
   {name:'Estimated prompt grade',values:data.responseBuckets.map(x=>x.estimatedGrade),color:'#d2763f'}
-],0,10,data.responseBuckets.map(x=>x.label));
+],0,12,data.responseBuckets.map(x=>x.label));
 lineChart('vocabulary-mastery-chart',[
   {name:'Transferred vocabulary complexity',values:data.responseBuckets.map(x=>x.vocabularyComplexity),color:'#4c8865'},
   {name:'Distinct transferred words per prompt',values:data.responseBuckets.map(x=>x.vocabularyWords),color:'#d2763f'},

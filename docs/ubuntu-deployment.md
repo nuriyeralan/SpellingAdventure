@@ -17,7 +17,7 @@ Copilot runtime, and local Whisper transcription contain native Linux binaries.
    sha256sum -c SHA256SUMS
    ```
 
-The artifact contains `Spelling-Adventure-0.3.5-ubuntu-x64.AppImage`.
+The artifact contains `Spelling-Adventure-<version>-ubuntu-x64.AppImage`.
 
 ## Prepare the child's computer
 
@@ -89,7 +89,7 @@ migration-safe launcher and let each existing laptop run it once:
 ```powershell
 Copy-Item .env.example .env.local
 # Edit the ignored .env.local with the private share values.
-.\scripts\publish-ubuntu.ps1 -Version 0.3.5 -LauncherOnly
+.\scripts\publish-ubuntu.ps1 -Version '<installed-version>' -LauncherOnly
 ```
 
 The script retains the prior private launcher as

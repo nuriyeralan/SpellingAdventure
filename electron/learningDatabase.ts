@@ -27,6 +27,10 @@ import {
   type VocabularyWord,
 } from '../src/shared/scene.js'
 import type { QuizCategory } from '../src/shared/quiz.js'
+import {
+  MAX_GRADE_LEVEL,
+  MIN_GRADE_LEVEL,
+} from '../src/shared/grade.js'
 import type { ContentValidation } from './contentValidation.js'
 import {
   chooseChallengeBand,
@@ -1612,8 +1616,11 @@ export class LearningDatabase {
       operatingGrade -= 0.25
     }
     operatingGrade = Math.max(
-      1,
-      Math.min(8, Math.round(operatingGrade * 10) / 10),
+      MIN_GRADE_LEVEL,
+      Math.min(
+        MAX_GRADE_LEVEL,
+        Math.round(operatingGrade * 10) / 10,
+      ),
     )
 
     const sceneOrdinal = sceneCount.count + 1
@@ -1632,13 +1639,13 @@ export class LearningDatabase {
     const isStretchChallenge = challengeBand === 'stretch'
     const isSupportScene = challengeBand === 'support'
     const baseTargetGrade = Math.max(
-      1,
-      Math.min(8, Math.round(operatingGrade)),
+      MIN_GRADE_LEVEL,
+      Math.min(MAX_GRADE_LEVEL, Math.round(operatingGrade)),
     )
     const targetGrade = Math.min(
-      8,
+      MAX_GRADE_LEVEL,
       Math.max(
-        1,
+        MIN_GRADE_LEVEL,
         baseTargetGrade +
           (isStretchChallenge ? 1 : isSupportScene ? -1 : 0),
       ),

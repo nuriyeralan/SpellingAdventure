@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import type { SceneContent } from '../src/shared/scene.js'
+import {
+  MAX_GRADE_LEVEL,
+  MIN_GRADE_LEVEL,
+} from '../src/shared/grade.js'
 
 export interface GradeStandard {
   grade: number
@@ -110,6 +114,54 @@ export const gradeStandards: Record<number, GradeStandard> = {
     description:
       'Nuanced conflict, abstract ideas, thematic development, precise advanced vocabulary, varied multi-clause syntax, metaphor, symbolism, and substantial inference.',
   },
+  9: {
+    grade: 9,
+    wordCount: [170, 240],
+    paragraphCount: [5, 7],
+    readability: [7.5, 10.5],
+    averageSentenceLength: [14, 25],
+    vocabularyComplexity: [7, 9.3],
+    rubricMinimum: 8,
+    figurativeMinimum: 8,
+    description:
+      'Sustained thematic analysis, layered character choices, purposeful structural variation, precise academic vocabulary, developed symbolism, and evidence-based interpretation.',
+  },
+  10: {
+    grade: 10,
+    wordCount: [185, 260],
+    paragraphCount: [6, 8],
+    readability: [8.5, 11.5],
+    averageSentenceLength: [15, 27],
+    vocabularyComplexity: [7.3, 9.5],
+    rubricMinimum: 9,
+    figurativeMinimum: 9,
+    description:
+      'Complex motivations, competing interpretations, controlled rhetorical structure, nuanced domain vocabulary, sustained imagery, irony, and analysis of implicit relationships.',
+  },
+  11: {
+    grade: 11,
+    wordCount: [200, 280],
+    paragraphCount: [6, 9],
+    readability: [9.5, 12.5],
+    averageSentenceLength: [16, 29],
+    vocabularyComplexity: [7.6, 9.7],
+    rubricMinimum: 10,
+    figurativeMinimum: 10,
+    description:
+      'Sophisticated thematic tension, unreliable or competing perspectives, disciplined syntax, precise abstract vocabulary, layered figurative patterns, and close inference from subtext.',
+  },
+  12: {
+    grade: 12,
+    wordCount: [215, 300],
+    paragraphCount: [7, 10],
+    readability: [10.5, 13.5],
+    averageSentenceLength: [17, 31],
+    vocabularyComplexity: [8, 10],
+    rubricMinimum: 11,
+    figurativeMinimum: 11,
+    description:
+      'Mature conceptual synthesis, ethical and philosophical ambiguity, deliberate rhetorical control, advanced precise vocabulary, integrated symbolism, and sustained interpretation across layers of meaning.',
+  },
 }
 
 export const contentAssessmentResponseSchema = z.object({
@@ -128,12 +180,15 @@ export const contentAssessmentResponseSchema = z.object({
 })
 
 export const contentAssessmentSchema = z.object({
-  estimatedGrade: z.number().min(1).max(12),
-  conceptualDepth: z.number().min(1).max(8),
-  vocabularyDemand: z.number().min(1).max(8),
-  sentenceStructure: z.number().min(1).max(8),
-  figurativeLanguage: z.number().min(1).max(8),
-  inferenceDemand: z.number().min(1).max(8),
+  estimatedGrade: z
+    .number()
+    .min(MIN_GRADE_LEVEL)
+    .max(MAX_GRADE_LEVEL),
+  conceptualDepth: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
+  vocabularyDemand: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
+  sentenceStructure: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
+  figurativeLanguage: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
+  inferenceDemand: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
   storyFidelity: z.number().min(1).max(8),
   ageAppropriate: z.boolean(),
   strengths: z.array(z.string()).max(8),

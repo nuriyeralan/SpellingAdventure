@@ -73,6 +73,10 @@ import type {
   SubmitQuizAnswerRequest,
 } from '../src/shared/quiz.js'
 import {
+  MAX_GRADE_LEVEL,
+  MIN_GRADE_LEVEL,
+} from '../src/shared/grade.js'
+import {
   GUIDED_SPELLING_REQUIRED,
   canGiveUpSpelling,
   canSkipReading,
@@ -111,7 +115,10 @@ const imageRetrySchema = z.object({
   messageId: z.number().int().positive(),
 })
 const createAdventureSchema = z.object({
-  gradeLevel: z.number().min(1).max(8),
+  gradeLevel: z
+    .number()
+    .min(MIN_GRADE_LEVEL)
+    .max(MAX_GRADE_LEVEL),
 })
 const resumeAdventureSchema = z.object({
   adventureId: z.string().uuid(),
@@ -554,9 +561,9 @@ async function getContentReviewerSession(): Promise<CopilotSession> {
     tools: { availableTools: [] },
     systemMessage: {
       mode: 'append',
-      content: `You are a rigorous K-8 reading curriculum reviewer. Evaluate only the passage
+      content: `You are a rigorous K-12 reading curriculum reviewer. Evaluate only the passage
 provided, never its claimed grade label. Score conceptual depth, vocabulary demand, sentence
-structure, figurative language, and inference demand on a 1-8 competency scale where each integer
+structure, figurative language, and inference demand on a 1-12 competency scale where each integer
 corresponds to that U.S. school grade's expected independent reading skills. A polished but simple
 passage must receive a low score. Check that the passage is emotionally and developmentally
 appropriate for children at the target age. Provide concrete revision directions whenever a
@@ -956,7 +963,7 @@ entry, provide its lowercase dictionary canonicalForm and a complexityScore from
 to 10 (advanced). Include each distinct meaning used or useful in this context, synonyms, and 1 or
 2 original example sentences per meaning. Keep most language near the target complexity, include a
 small number of stretch words, and use age-appropriate conceptual depth, metaphor, sentence variety,
-and inference. Separate paragraphs with a blank line. At grades 7-8, include purposeful dialogue
+and inference. Separate paragraphs with a blank line. At grades 7-12, include purposeful dialogue
 when it fits the scene rather than adding dialogue mechanically. ${
         adaptiveProfile.isStretchChallenge
           ? 'This is a deliberate stretch scene: make the step up measurable in vocabulary, syntax, conceptual depth, figurative language, and inference while remaining attainable.'
@@ -1048,7 +1055,7 @@ when it fits the scene rather than adding dialogue mechanically. ${
   const operatingGrade = Math.max(
     1,
     Math.min(
-      8,
+      MAX_GRADE_LEVEL,
       Math.round(
         ((finalValidation.metrics.fleschKincaidGrade +
           finalValidation.assessment.estimatedGrade) /

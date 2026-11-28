@@ -1,6 +1,14 @@
 import { z } from 'zod'
+import {
+  MAX_GRADE_LEVEL,
+  MIN_GRADE_LEVEL,
+} from './grade.js'
 
-export const gradeLevelSchema = z.number().int().min(1).max(8)
+export const gradeLevelSchema = z
+  .number()
+  .int()
+  .min(MIN_GRADE_LEVEL)
+  .max(MAX_GRADE_LEVEL)
 
 const vocabularyWordSchema = z.object({
   word: z.string().min(2).max(60),
@@ -62,10 +70,16 @@ export const sceneSchema = z.object({
   vocabulary: z.array(vocabularyWordSchema).min(1),
   readingLevel: z
     .object({
-      targetGrade: z.number().min(1).max(8),
-      measuredGrade: z.number().min(0).max(12),
-      educatorEstimatedGrade: z.number().min(1).max(12),
-      operatingGrade: z.number().min(1).max(8),
+      targetGrade: z.number().min(MIN_GRADE_LEVEL).max(MAX_GRADE_LEVEL),
+      measuredGrade: z.number().min(0).max(16),
+      educatorEstimatedGrade: z
+        .number()
+        .min(MIN_GRADE_LEVEL)
+        .max(MAX_GRADE_LEVEL),
+      operatingGrade: z
+        .number()
+        .min(MIN_GRADE_LEVEL)
+        .max(MAX_GRADE_LEVEL),
     })
     .optional(),
 })

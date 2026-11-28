@@ -76,9 +76,9 @@ values on the family share, while the committed launcher remains sanitized.
 Before any narration reaches the student, a curriculum gate validates passage length,
 paragraph count, sentence length, Flesch-Kincaid readability, vocabulary complexity,
 conceptual depth, sentence structure, figurative language, inference demand, and age
-appropriateness against grade 1-8 competency rubrics. Failed drafts are revised
+appropriateness against grade 1-12 competency rubrics. Failed drafts are revised
 privately and revalidated. Passage length grows from one short paragraph in grade 1
-to five or six developed paragraphs in grade 8. Released scenes display their
+to seven through ten developed paragraphs in grade 12. Released scenes display their
 validated operating grade in an informational pill.
 
 Open **Parent report** in the application header to review activity, estimated reading

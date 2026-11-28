@@ -3,6 +3,7 @@ import type {
   AdventureSnapshot,
   SavedAdventureSummary,
 } from '../shared/learning'
+import { GRADE_LEVELS } from '../shared/grade'
 
 export function AdventureHome({
   gradeLevel,
@@ -120,7 +121,7 @@ export function AdventureHome({
               onChange={(event) => onGradeLevelChange(Number(event.target.value))}
               disabled={Boolean(openingId)}
             >
-              {Array.from({ length: 8 }, (_, index) => index + 1).map((grade) => (
+              {GRADE_LEVELS.map((grade) => (
                 <option key={grade} value={grade}>
                   Grade {grade}
                 </option>

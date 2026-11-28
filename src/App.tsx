@@ -22,6 +22,7 @@ import type {
   SpellingRetryResult,
 } from './shared/learning'
 import type { Quiz, QuizAttemptResult } from './shared/quiz'
+import { GRADE_LEVELS } from './shared/grade'
 import type { Scene, VocabularyWord } from './shared/scene'
 import './App.css'
 
@@ -576,7 +577,7 @@ function App() {
               onChange={(event) => setGradeLevel(Number(event.target.value))}
               disabled={isGenerating || Boolean(quiz)}
             >
-              {Array.from({ length: 8 }, (_, index) => index + 1).map((grade) => (
+              {GRADE_LEVELS.map((grade) => (
                 <option key={grade} value={grade}>
                   Grade {grade}
                 </option>
