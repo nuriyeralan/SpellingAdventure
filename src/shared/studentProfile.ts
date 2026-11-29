@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 export const artStylePresets = [
+  'current-app-default',
   'storybook-watercolor',
   'colored-pencil',
   'paper-cutout',
@@ -10,6 +11,7 @@ export const artStylePresets = [
 ] as const
 
 export const colorMoods = [
+  'scene-directed',
   'warm',
   'bright',
   'soft',
@@ -19,6 +21,7 @@ export const colorMoods = [
 ] as const
 
 export const visualDetailLevels = [
+  'scene-directed',
   'simple',
   'balanced',
   'rich',
@@ -117,9 +120,9 @@ export const studentProfileSchema = z.object({
 export type StudentProfile = z.infer<typeof studentProfileSchema>
 
 export const defaultStudentProfile: StudentProfile = {
-  artStylePreset: 'storybook-watercolor',
-  colorMood: 'warm',
-  visualDetail: 'balanced',
+  artStylePreset: 'current-app-default',
+  colorMood: 'scene-directed',
+  visualDetail: 'scene-directed',
   customArtGuidance: '',
   readingEmphasis: 50,
   writingEmphasis: 50,

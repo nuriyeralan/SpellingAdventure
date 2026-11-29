@@ -1575,6 +1575,12 @@ async function createReadingQuiz(
     studentProfile.minimumOperatingGrade,
     studentProfile.readingComprehensionDepthOffset,
   )
+  const comprehensionGuidance =
+    studentProfile.readingComprehensionDepthOffset === 0 &&
+    studentProfile.minimumOperatingGrade === 1
+      ? ''
+      : `Target comprehension depth: grade ${comprehensionGrade.toFixed(2)}.
+${readingComprehensionFocus(comprehensionGrade)}`
   const generated = await sendStructuredWithRetry(
     await getQuizSession(),
     {
@@ -1589,8 +1595,7 @@ ${JSON.stringify(
 The answer must be explicit in the supplied scenes. Return exactly five distinct choices and mark
 exactly one as correct.
 
-Target comprehension depth: grade ${comprehensionGrade.toFixed(2)}.
-${readingComprehensionFocus(comprehensionGrade)}
+${comprehensionGuidance}
 
 ${getLearningProfileGuidance(studentProfile)}
 ${getProfileInstruction('quizGuide')}`,

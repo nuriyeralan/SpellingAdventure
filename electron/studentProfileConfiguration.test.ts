@@ -47,6 +47,14 @@ test('creates and persists a validated per-account profile', () => {
 })
 
 test('translates structured profile settings into agent guidance', () => {
+  assert.equal(
+    getIllustratorProfileGuidance(defaultStudentProfile),
+    '',
+  )
+  assert.equal(
+    getLearningProfileGuidance(defaultStudentProfile),
+    '',
+  )
   const profile = {
     ...defaultStudentProfile,
     artStylePreset: 'colored-pencil' as const,
@@ -67,6 +75,30 @@ test('translates structured profile settings into agent guidance', () => {
     getLearningProfileGuidance(profile),
     /Encouragement style: gentle/iu,
   )
+})
+
+test('migrates accidental version-one visual defaults to neutral behavior', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'student-profile-'))
+  try {
+    writeFileSync(
+      getStudentProfilePath(directory),
+      JSON.stringify({
+        ...defaultStudentProfile,
+        artStylePreset: 'storybook-watercolor',
+        colorMood: 'warm',
+        visualDetail: 'balanced',
+        profileDefaultsVersion: 1,
+      }),
+      'utf8',
+    )
+    const migrated = loadStudentProfile(directory)
+    assert.equal(migrated.artStylePreset, 'current-app-default')
+    assert.equal(migrated.colorMood, 'scene-directed')
+    assert.equal(migrated.visualDetail, 'scene-directed')
+    assert.equal(getIllustratorProfileGuidance(migrated), '')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test('migrates the previous spelling percentage setting', () => {

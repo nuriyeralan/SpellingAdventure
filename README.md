@@ -96,6 +96,12 @@ Additive instructions cannot override permanent safety, curriculum, fidelity, or
 output-schema requirements. Parent-coach conversations remain local and persist
 per operating-system account.
 
+Every profile default is a compatibility no-op: existing cinematic-storybook image
+prompting remains unchanged, colors and detail remain scene-directed, balanced
+learning values add no agent instructions, and scheduling/adaptation retains its
+pre-profile behavior. Profiles created by earlier configuration releases migrate
+their accidental watercolor/warm defaults to these neutral values.
+
 Quiz controls include an interval from every one through seven prompts and
 two-decimal category probabilities that must total 1.00. “Every prompt” begins
 before the second prompt because the first prompt has no prior scene to quiz.

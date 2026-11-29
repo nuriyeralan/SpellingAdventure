@@ -10,6 +10,8 @@ import {
   type StudentProfile,
 } from '../src/shared/studentProfile.js'
 
+const CURRENT_PROFILE_DEFAULTS_VERSION = 2
+
 export function getStudentProfilePath(
   userDataDirectory: string,
 ): string {
@@ -27,7 +29,19 @@ export function loadStudentProfile(
   const stored = JSON.parse(
     readFileSync(profilePath, 'utf8'),
   ) as Partial<StudentProfile> & {
+    profileDefaultsVersion?: number
     spellingQuizPercent?: number
+  }
+  if ((stored.profileDefaultsVersion ?? 1) < 2) {
+    if (stored.artStylePreset === 'storybook-watercolor') {
+      stored.artStylePreset = 'current-app-default'
+    }
+    if (stored.colorMood === 'warm') {
+      stored.colorMood = 'scene-directed'
+    }
+    if (stored.visualDetail === 'balanced') {
+      stored.visualDetail = 'scene-directed'
+    }
   }
   const migratedQuizProbabilities =
     stored.quizCategoryProbabilities ??
@@ -39,7 +53,7 @@ export function loadStudentProfile(
           'reading-comprehension':
             1 - Math.round(stored.spellingQuizPercent) / 100,
         })
-  return studentProfileSchema.parse({
+  const profile = studentProfileSchema.parse({
     ...defaultStudentProfile,
     ...stored,
     quizCategoryProbabilities: migratedQuizProbabilities,
@@ -48,6 +62,10 @@ export function loadStudentProfile(
       ...stored.additiveInstructions,
     },
   })
+  if ((stored.profileDefaultsVersion ?? 1) < CURRENT_PROFILE_DEFAULTS_VERSION) {
+    saveStudentProfile(userDataDirectory, profile)
+  }
+  return profile
 }
 
 export function saveStudentProfile(
@@ -57,7 +75,10 @@ export function saveStudentProfile(
   const validated = studentProfileSchema.parse(profile)
   writeFileSync(
     getStudentProfilePath(userDataDirectory),
-    `${JSON.stringify(validated, null, 2)}\n`,
+    `${JSON.stringify({
+      profileDefaultsVersion: CURRENT_PROFILE_DEFAULTS_VERSION,
+      ...validated,
+    }, null, 2)}\n`,
     'utf8',
   )
   return validated
@@ -67,6 +88,7 @@ const artStyleGuidance: Record<
   StudentProfile['artStylePreset'],
   string
 > = {
+  'current-app-default': '',
   'storybook-watercolor':
     'Painted children’s storybook watercolor with visible paper texture and expressive brushwork.',
   'colored-pencil':
@@ -85,13 +107,18 @@ export function getIllustratorProfileGuidance(
   profile: StudentProfile,
 ): string {
   const detail = {
+    'scene-directed': '',
     simple: 'Use a clear focal point and restrained background detail.',
     balanced: 'Balance a strong focal point with enough environmental detail to support the story.',
     rich: 'Use rich environmental detail and layered storytelling while keeping the main action easy to read.',
   }[profile.visualDetail]
   return [
-    `Visual style: ${artStyleGuidance[profile.artStylePreset]}`,
-    `Color mood: ${profile.colorMood}.`,
+    artStyleGuidance[profile.artStylePreset]
+      ? `Visual style: ${artStyleGuidance[profile.artStylePreset]}`
+      : '',
+    profile.colorMood === 'scene-directed'
+      ? ''
+      : `Color mood: ${profile.colorMood}.`,
     detail,
     profile.customArtGuidance
       ? `Parent art guidance: ${profile.customArtGuidance}`
@@ -105,19 +132,24 @@ export function getIllustratorProfileGuidance(
 export function getLearningProfileGuidance(
   profile: StudentProfile,
 ): string {
-  return [
-    `Reading emphasis: ${profile.readingEmphasis}/100.`,
-    `Writing emphasis: ${profile.writingEmphasis}/100.`,
-    `Encouragement style: ${profile.encouragementStyle}.`,
-    `Challenge pacing: ${profile.challengePacing}.`,
-    `Minimum operating grade: ${profile.minimumOperatingGrade.toFixed(2)}.`,
-    `Quiz interval: every ${profile.quizInterval} prompts.`,
-    `Quiz category probabilities: ${Object.entries(
-      profile.quizCategoryProbabilities,
-    ).map(([category, probability]) =>
-      `${category}=${probability.toFixed(2)}`,
-    ).join(', ')}.`,
-    `Reading-comprehension depth offset: ${profile.readingComprehensionDepthOffset >= 0 ? '+' : ''}${profile.readingComprehensionDepthOffset.toFixed(2)} grade levels.`,
-    'Treat these as relative priorities, not permission to weaken curriculum validation or child-safety requirements.',
-  ].join('\n')
+  const guidance = [
+    profile.readingEmphasis === 50
+      ? ''
+      : `Reading emphasis: ${profile.readingEmphasis}/100.`,
+    profile.writingEmphasis === 50
+      ? ''
+      : `Writing emphasis: ${profile.writingEmphasis}/100.`,
+    profile.encouragementStyle === 'balanced'
+      ? ''
+      : `Encouragement style: ${profile.encouragementStyle}.`,
+    profile.challengePacing === 'balanced'
+      ? ''
+      : `Challenge pacing: ${profile.challengePacing}.`,
+  ].filter(Boolean)
+  return guidance.length === 0
+    ? ''
+    : [
+        ...guidance,
+        'Treat these as relative priorities, not permission to weaken curriculum validation or child-safety requirements.',
+      ].join('\n')
 }
