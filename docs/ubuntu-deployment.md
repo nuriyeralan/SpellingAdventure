@@ -95,6 +95,13 @@ Copy-Item .env.example .env.local
 The script retains the prior private launcher as
 `spelling-adventure-update-launch.previous` on the update share.
 
+If a migrated laptop reports that no update server is configured, its installed
+launcher did not persist the private deployment values. Recreate
+`deployment.env` with the private URIs shown above, then replace
+`$HOME/.local/bin/spelling-adventure-update-launch` with the rendered launcher
+from the private update share. The committed launcher contains placeholders;
+only the privately published launcher contains deployment values.
+
 Manual installation remains available:
 
 ```bash

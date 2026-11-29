@@ -57,6 +57,28 @@ $renderedLauncher = $renderedLauncher.Replace(
     '__SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__',
     (ConvertTo-ShellSingleQuoted $env:SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT)
 )
+if (
+    $renderedLauncher.Contains('__SPELLING_ADVENTURE_UPDATE_SHARE_URI__') -or
+    $renderedLauncher.Contains('__SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__')
+) {
+    throw 'Rendered launcher still contains unresolved deployment placeholders.'
+}
+if (
+    -not $renderedLauncher.Contains($env:SPELLING_ADVENTURE_UPDATE_SHARE_URI) -or
+    -not $renderedLauncher.Contains($env:SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT)
+) {
+    throw 'Rendered launcher does not contain the configured deployment values.'
+}
+if (
+    $renderedLauncher.Contains(
+        "`"`$embedded_update_share_uri`" == $(ConvertTo-ShellSingleQuoted $env:SPELLING_ADVENTURE_UPDATE_SHARE_URI)"
+    ) -or
+    $renderedLauncher.Contains(
+        "`"`$embedded_analytics_smb_root`" == $(ConvertTo-ShellSingleQuoted $env:SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT)"
+    )
+) {
+    throw 'Rendered launcher would clear its embedded deployment values.'
+}
 
 $directories = @($Destination)
 if (-not [string]::IsNullOrWhiteSpace($MigrationDestination)) {

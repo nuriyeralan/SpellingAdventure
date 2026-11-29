@@ -3,10 +3,10 @@ set -euo pipefail
 
 embedded_update_share_uri=__SPELLING_ADVENTURE_UPDATE_SHARE_URI__
 embedded_analytics_smb_root=__SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__
-if [[ "$embedded_update_share_uri" == __SPELLING_ADVENTURE_UPDATE_SHARE_URI__ ]]; then
+if [[ "$embedded_update_share_uri" == __SPELLING_ADVENTURE_* ]]; then
   embedded_update_share_uri=""
 fi
-if [[ "$embedded_analytics_smb_root" == __SPELLING_ADVENTURE_ANALYTICS_SMB_ROOT__ ]]; then
+if [[ "$embedded_analytics_smb_root" == __SPELLING_ADVENTURE_* ]]; then
   embedded_analytics_smb_root=""
 fi
 
