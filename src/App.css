@@ -1553,8 +1553,8 @@ button:disabled {
 
 .profile-probabilities {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 14px;
+  grid-template-columns: 1fr;
+  gap: 10px;
   border-top: 1px solid #e0d3c3;
   padding-top: 12px;
 }
@@ -1562,7 +1562,7 @@ button:disabled {
 .profile-probabilities > strong,
 .profile-probabilities > p,
 .probability-total {
-  grid-column: 1 / -1;
+  grid-column: 1;
 }
 
 .profile-probabilities > p {
@@ -1572,10 +1572,22 @@ button:disabled {
 }
 
 .profile-probabilities input {
+  width: 110px;
   border: 1px solid #cdbfae;
   border-radius: 9px;
   padding: 8px 10px;
   font: inherit;
+}
+
+.probability-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  align-items: center;
+  gap: 14px !important;
+}
+
+.probability-row input {
+  width: 100%;
 }
 
 .probability-total {

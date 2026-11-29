@@ -408,8 +408,11 @@ export function StudentProfileDialog({
                       Values support two decimal places and must total 1.00.
                     </p>
                     {quizCategoryIds.map((category) => (
-                      <label key={category}>
-                        {label(category)}
+                      <label
+                        key={category}
+                        className="probability-row"
+                      >
+                        <span>{label(category)}</span>
                         <input
                           type="number"
                           min={0}
