@@ -76,6 +76,9 @@ For private publishing, copy `.env.example` to the ignored `.env.local` file and
 replace its placeholders. `scripts/publish-ubuntu.ps1` loads that file when it
 renders deployment artifacts. The rendered launcher can contain private bootstrap
 values on the family share, while the committed launcher remains sanitized.
+Use `scripts/publish-windows.ps1 -Version <version>` for the Windows installer.
+Both publishing scripts verify staged artifacts before replacing the current
+release and remove superseded installers for their platform.
 
 ## Per-student configuration
 
