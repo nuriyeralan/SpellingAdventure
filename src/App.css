@@ -1533,6 +1533,13 @@ button:disabled {
   font-weight: 750;
 }
 
+.profile-settings label > small {
+  color: #68717b;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 .profile-settings select {
   width: 100%;
 }
@@ -1549,6 +1556,10 @@ button:disabled {
 .profile-range-field input {
   grid-column: 1 / -1;
   width: 100%;
+}
+
+.profile-range-field small {
+  grid-column: 1 / -1;
 }
 
 .profile-probabilities {

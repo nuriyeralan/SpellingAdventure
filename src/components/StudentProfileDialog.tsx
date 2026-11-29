@@ -22,8 +22,41 @@ function label(value: string): string {
     .join(' ')
 }
 
+const artStyleDescriptions: Record<
+  StudentProfile['artStylePreset'],
+  string
+> = {
+  'current-app-default':
+    'Adds no style instruction and preserves the application’s existing cinematic storybook prompt.',
+  'storybook-watercolor':
+    'Requests watercolor paint, visible paper texture, and expressive brushwork.',
+  'colored-pencil':
+    'Requests layered colored-pencil shading and tactile paper texture.',
+  'paper-cutout':
+    'Requests layered paper shapes, handcrafted materials, and gentle shadows.',
+  'comic-ink':
+    'Requests expressive ink linework, controlled color, and comic-style composition.',
+  'cinematic-digital-painting':
+    'Requests painterly detail, atmospheric depth, and dramatic cinematic composition.',
+  'soft-3d-animation':
+    'Requests friendly stylized 3D forms, polished materials, and expressive lighting.',
+}
+
+const challengeDescriptions: Record<
+  StudentProfile['challengePacing'],
+  string
+> = {
+  supportive:
+    'Lowers adaptive operating grade by 0.25 and triggers support sooner: 25% help rate, below 75% spelling mastery, or a 0.35-grade writing decline.',
+  balanced:
+    'Preserves established behavior: no grade adjustment; support at 35% help rate, below 65% spelling mastery, or a 0.50-grade decline.',
+  ambitious:
+    'Raises adaptive operating grade by 0.25 and waits longer for support: 45% help rate, below 55% spelling mastery, or a 0.65-grade decline.',
+}
+
 function RangeField({
   title,
+  description,
   value,
   onChange,
   min = 0,
@@ -31,6 +64,7 @@ function RangeField({
   step = 1,
 }: {
   title: string
+  description: string
   value: number
   onChange: (value: number) => void
   min?: number
@@ -41,6 +75,7 @@ function RangeField({
     <label className="profile-range-field">
       <span>{title}</span>
       <strong>{value}</strong>
+      <small>{description}</small>
       <input
         type="range"
         min={min}
@@ -285,6 +320,7 @@ export function StudentProfileDialog({
                         <option key={value} value={value}>{label(value)}</option>
                       ))}
                     </select>
+                    <small>{artStyleDescriptions[draft.artStylePreset]}</small>
                   </label>
                   <label>
                     Color mood
@@ -302,6 +338,11 @@ export function StudentProfileDialog({
                         <option key={value} value={value}>{label(value)}</option>
                       ))}
                     </select>
+                    <small>
+                      {draft.colorMood === 'scene-directed'
+                        ? 'Adds no color instruction; the scene and illustrator choose the palette.'
+                        : `Adds a ${draft.colorMood} palette cue to every generated illustration.`}
+                    </small>
                   </label>
                   <label>
                     Visual detail
@@ -319,6 +360,15 @@ export function StudentProfileDialog({
                         <option key={value} value={value}>{label(value)}</option>
                       ))}
                     </select>
+                    <small>
+                      {draft.visualDetail === 'scene-directed'
+                        ? 'Adds no detail instruction; composition remains driven by the scene.'
+                        : draft.visualDetail === 'simple'
+                          ? 'Favors one clear focal point and restrained backgrounds.'
+                          : draft.visualDetail === 'balanced'
+                            ? 'Balances a clear focal point with supporting environmental detail.'
+                            : 'Requests richer environments and layered visual storytelling.'}
+                    </small>
                   </label>
                   <label className="profile-wide-field">
                     Custom art guidance
@@ -333,6 +383,10 @@ export function StudentProfileDialog({
                       }
                       maxLength={2000}
                     />
+                    <small>
+                      Appended to image-generation prompts. It cannot override
+                      child safety, originality, or the prohibition on text and logos.
+                    </small>
                   </label>
                 </fieldset>
 
@@ -340,6 +394,7 @@ export function StudentProfileDialog({
                   <legend>Learning emphasis</legend>
                   <RangeField
                     title="Reading emphasis"
+                    description="Directional agent guidance: higher values ask the story guide, educator, and quiz guide to emphasize vocabulary, context, inference, and meaning. It does not directly change grades or scores."
                     value={draft.readingEmphasis}
                     onChange={(value) =>
                       updateDraft((current) => ({
@@ -350,6 +405,7 @@ export function StudentProfileDialog({
                   />
                   <RangeField
                     title="Writing emphasis"
+                    description="Directional agent guidance: higher values emphasize student-authored language, spelling, grammar, sentence construction, and writing feedback. It does not directly change grades or retry limits."
                     value={draft.writingEmphasis}
                     onChange={(value) =>
                       updateDraft((current) => ({
@@ -360,6 +416,7 @@ export function StudentProfileDialog({
                   />
                   <RangeField
                     title="Minimum operating grade"
+                    description="Hard lower bound for released narration and reading-comprehension targets. Adaptation may move above this value but cannot release below it."
                     value={draft.minimumOperatingGrade}
                     min={1}
                     max={12}
@@ -374,6 +431,11 @@ export function StudentProfileDialog({
                   <label className="profile-range-field">
                     <span>Quiz frequency</span>
                     <strong>Every {draft.quizInterval} prompts</strong>
+                    <small>
+                      Deterministic scheduling. Moving right makes quizzes more
+                      frequent; “every prompt” begins before prompt 2 because prompt
+                      1 has no prior story material.
+                    </small>
                     <input
                       type="range"
                       min={1}
@@ -391,6 +453,7 @@ export function StudentProfileDialog({
                   </label>
                   <RangeField
                     title="Reading comprehension depth offset"
+                    description="Adjusts comprehension depth relative to recent observed passage grade: negative values favor simpler factual or causal questions; positive values favor inference, empathy, subtext, theme, symbolism, and synthesis."
                     value={draft.readingComprehensionDepthOffset}
                     min={-2}
                     max={2}
@@ -405,6 +468,7 @@ export function StudentProfileDialog({
                   <div className="profile-probabilities profile-wide-field">
                     <strong>Quiz category probabilities</strong>
                     <p>
+                      Controls the random category selection at each scheduled quiz.
                       Values support two decimal places and must total 1.00.
                     </p>
                     {quizCategoryIds.map((category) => (
@@ -459,6 +523,10 @@ export function StudentProfileDialog({
                         <option key={value} value={value}>{label(value)}</option>
                       ))}
                     </select>
+                    <small>
+                      Changes agent wording and tone only. It does not change
+                      correctness, curriculum validation, retry limits, or scoring.
+                    </small>
                   </label>
                   <label>
                     Challenge pacing
@@ -476,6 +544,7 @@ export function StudentProfileDialog({
                         <option key={value} value={value}>{label(value)}</option>
                       ))}
                     </select>
+                    <small>{challengeDescriptions[draft.challengePacing]}</small>
                   </label>
                 </fieldset>
 
