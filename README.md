@@ -96,6 +96,13 @@ Additive instructions cannot override permanent safety, curriculum, fidelity, or
 output-schema requirements. Parent-coach conversations remain local and persist
 per operating-system account.
 
+Quiz controls include an interval from every one through seven prompts and
+two-decimal category probabilities that must total 1.00. “Every prompt” begins
+before the second prompt because the first prompt has no prior scene to quiz.
+Reading-comprehension depth follows recent observed passage grade with a configurable
+−2.00 to +2.00 offset. A quarter-grade minimum operating floor applies to adaptive
+narration release and comprehension targets.
+
 Before any narration reaches the student, a curriculum gate validates passage length,
 paragraph count, sentence length, Flesch-Kincaid readability, vocabulary complexity,
 conceptual depth, sentence structure, figurative language, inference demand, and age

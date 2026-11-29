@@ -9,6 +9,7 @@ import {
   challengePacingOptions,
   colorMoods,
   encouragementStyles,
+  quizCategoryIds,
   visualDetailLevels,
   type ParentCoachMessage,
   type StudentProfile,
@@ -25,10 +26,16 @@ function RangeField({
   title,
   value,
   onChange,
+  min = 0,
+  max = 100,
+  step = 1,
 }: {
   title: string
   value: number
   onChange: (value: number) => void
+  min?: number
+  max?: number
+  step?: number
 }) {
   return (
     <label className="profile-range-field">
@@ -36,8 +43,9 @@ function RangeField({
       <strong>{value}</strong>
       <input
         type="range"
-        min={0}
-        max={100}
+        min={min}
+        max={max}
+        step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
       />
@@ -60,6 +68,20 @@ export function StudentProfileDialog({
   const [isApplying, setIsApplying] = useState(false)
   const [status, setStatus] = useState<string>()
   const [error, setError] = useState<string>()
+  const probabilityTotal = draft
+    ? Object.values(draft.quizCategoryProbabilities).reduce(
+        (sum, probability) => sum + probability,
+        0,
+      )
+    : 1
+  const probabilitiesValid =
+    Math.abs(probabilityTotal - 1) < 0.000001 &&
+    Object.values(draft?.quizCategoryProbabilities ?? {}).every(
+      (probability) =>
+        probability >= 0 &&
+        probability <= 1 &&
+        Math.round(probability * 100) / 100 === probability,
+    )
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -337,15 +359,87 @@ export function StudentProfileDialog({
                     }
                   />
                   <RangeField
-                    title="Spelling quiz percentage"
-                    value={draft.spellingQuizPercent}
+                    title="Minimum operating grade"
+                    value={draft.minimumOperatingGrade}
+                    min={1}
+                    max={12}
+                    step={0.25}
                     onChange={(value) =>
                       updateDraft((current) => ({
                         ...current,
-                        spellingQuizPercent: value,
+                        minimumOperatingGrade: value,
                       }))
                     }
                   />
+                  <label className="profile-range-field">
+                    <span>Quiz frequency</span>
+                    <strong>Every {draft.quizInterval} prompts</strong>
+                    <input
+                      type="range"
+                      min={1}
+                      max={7}
+                      step={1}
+                      value={8 - draft.quizInterval}
+                      onChange={(event) =>
+                        updateDraft((current) => ({
+                          ...current,
+                          quizInterval:
+                            8 - Number(event.target.value),
+                        }))
+                      }
+                    />
+                  </label>
+                  <RangeField
+                    title="Reading comprehension depth offset"
+                    value={draft.readingComprehensionDepthOffset}
+                    min={-2}
+                    max={2}
+                    step={0.25}
+                    onChange={(value) =>
+                      updateDraft((current) => ({
+                        ...current,
+                        readingComprehensionDepthOffset: value,
+                      }))
+                    }
+                  />
+                  <div className="profile-probabilities profile-wide-field">
+                    <strong>Quiz category probabilities</strong>
+                    <p>
+                      Values support two decimal places and must total 1.00.
+                    </p>
+                    {quizCategoryIds.map((category) => (
+                      <label key={category}>
+                        {label(category)}
+                        <input
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={
+                            draft.quizCategoryProbabilities[category]
+                          }
+                          onChange={(event) =>
+                            updateDraft((current) => ({
+                              ...current,
+                              quizCategoryProbabilities: {
+                                ...current.quizCategoryProbabilities,
+                                [category]: Number(event.target.value),
+                              },
+                            }))
+                          }
+                        />
+                      </label>
+                    ))}
+                    <span
+                      className={
+                        probabilitiesValid
+                          ? 'probability-total valid'
+                          : 'probability-total invalid'
+                      }
+                    >
+                      Total: {probabilityTotal.toFixed(2)}
+                    </span>
+                  </div>
                   <label>
                     Encouragement style
                     <select
@@ -420,7 +514,7 @@ export function StudentProfileDialog({
                   <button
                     type="button"
                     onClick={() => void applyProfile()}
-                    disabled={isApplying}
+                    disabled={isApplying || !probabilitiesValid}
                   >
                     {isApplying ? 'Applying…' : 'Apply student profile'}
                   </button>

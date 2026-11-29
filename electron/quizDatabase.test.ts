@@ -54,6 +54,14 @@ test('persists quiz progress, analytics, and first-try awards', () => {
       database.getAdaptiveProfile(4, adventure.id, 'ambitious')
         .operatingGrade,
     )
+    const flooredProfile = database.getAdaptiveProfile(
+      1,
+      adventure.id,
+      'supportive',
+      2.75,
+    )
+    assert.ok(flooredProfile.operatingGrade >= 2.75)
+    assert.ok(flooredProfile.targetGrade >= 3)
 
     const quiz = database.createQuiz({
       adventureId: adventure.id,
@@ -97,7 +105,13 @@ test('persists quiz progress, analytics, and first-try awards', () => {
         writingEmphasis: 40,
         encouragementStyle: 'gentle',
         challengePacing: 'supportive',
-        spellingQuizPercent: 35,
+        minimumOperatingGrade: 2.75,
+        quizInterval: 5,
+        quizCategoryProbabilities: {
+          spelling: 0.35,
+          'reading-comprehension': 0.65,
+        },
+        readingComprehensionDepthOffset: 0.5,
         additiveInstructions: {
           storyGuide: '',
           educator: '',

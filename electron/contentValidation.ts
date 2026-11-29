@@ -213,6 +213,7 @@ export interface PassageMetrics {
 export interface ContentValidation {
   passed: boolean
   targetGrade: number
+  minimumGrade: number
   metrics: PassageMetrics
   assessment: ContentAssessment
   reasons: string[]
@@ -296,10 +297,13 @@ export function validateContent(
   scene: SceneContent,
   targetGrade: number,
   assessment: ContentAssessment,
+  minimumGrade = MIN_GRADE_LEVEL,
 ): ContentValidation {
   const standard = gradeStandards[targetGrade]
   const metrics = calculatePassageMetrics(scene)
   const reasons: string[] = []
+  const operatingGrade =
+    (metrics.fleschKincaidGrade + assessment.estimatedGrade) / 2
 
   if (
     metrics.wordCount < standard.wordCount[0] ||
@@ -307,6 +311,11 @@ export function validateContent(
   ) {
     reasons.push(
       `Passage length ${metrics.wordCount} is outside ${standard.wordCount[0]}-${standard.wordCount[1]} words.`,
+    )
+  }
+  if (operatingGrade < minimumGrade) {
+    reasons.push(
+      `Combined operating grade ${operatingGrade.toFixed(1)} is below the configured minimum ${minimumGrade.toFixed(2)}.`,
     )
   }
   if (
@@ -383,6 +392,7 @@ export function validateContent(
   return {
     passed: reasons.length === 0,
     targetGrade,
+    minimumGrade,
     metrics,
     assessment,
     reasons,
@@ -420,6 +430,8 @@ export function meetsReleaseTolerance(
       standard.vocabularyComplexity[1] + 0.75 &&
     assessment.estimatedGrade >= validation.targetGrade - 1.25 &&
     assessment.estimatedGrade <= validation.targetGrade + 1.25 &&
+    (metrics.fleschKincaidGrade + assessment.estimatedGrade) / 2 >=
+      validation.minimumGrade &&
     rubricAverage >= standard.rubricMinimum - 0.5 &&
     assessment.figurativeLanguage >= standard.figurativeMinimum - 1
   )

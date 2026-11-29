@@ -7,8 +7,15 @@ export function nextPromptOrdinal(sceneCount: number): number {
   return sceneCount + 1
 }
 
-export function requiresQuizBeforePrompt(sceneCount: number): boolean {
-  return nextPromptOrdinal(sceneCount) % QUIZ_PROMPT_INTERVAL === 0
+export function requiresQuizBeforePrompt(
+  sceneCount: number,
+  interval = QUIZ_PROMPT_INTERVAL,
+): boolean {
+  if (!Number.isInteger(interval) || interval < 1 || interval > 7) {
+    throw new RangeError('Quiz interval must be an integer from 1 through 7.')
+  }
+  if (sceneCount === 0) return false
+  return nextPromptOrdinal(sceneCount) % interval === 0
 }
 
 export function canGiveUpSpelling(attempts: number): boolean {
@@ -24,24 +31,37 @@ export function normalizeQuizSpelling(value: string): string {
 }
 
 export function chooseQuizCategory(
-  randomPercent: number,
-  spellingQuizPercent: number,
-): 'spelling' | 'reading-comprehension' {
+  randomUnit: number,
+  probabilities: Record<string, number>,
+): string {
   if (
-    !Number.isInteger(randomPercent) ||
-    randomPercent < 0 ||
-    randomPercent > 99
+    !Number.isFinite(randomUnit) ||
+    randomUnit < 0 ||
+    randomUnit >= 1
   ) {
-    throw new RangeError('Random percent must be an integer from 0 through 99.')
+    throw new RangeError('Random value must be at least 0 and less than 1.')
   }
+  const entries = Object.entries(probabilities)
+  const total = entries.reduce(
+    (sum, [, probability]) => sum + probability,
+    0,
+  )
   if (
-    !Number.isInteger(spellingQuizPercent) ||
-    spellingQuizPercent < 0 ||
-    spellingQuizPercent > 100
+    entries.length === 0 ||
+    entries.some(
+      ([, probability]) =>
+        !Number.isFinite(probability) || probability < 0,
+    ) ||
+    Math.abs(total - 1) > 0.000001
   ) {
-    throw new RangeError('Spelling quiz percent must be from 0 through 100.')
+    throw new RangeError(
+      'Quiz category probabilities must be non-negative and total 1.',
+    )
   }
-  return randomPercent < spellingQuizPercent
-    ? 'spelling'
-    : 'reading-comprehension'
+  let cumulative = 0
+  for (const [category, probability] of entries) {
+    cumulative += probability
+    if (randomUnit < cumulative) return category
+  }
+  return entries.at(-1)![0]
 }

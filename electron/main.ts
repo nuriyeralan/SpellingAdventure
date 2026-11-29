@@ -102,6 +102,10 @@ import {
   saveStudentProfile,
 } from './studentProfileConfiguration.js'
 import { queryReadOnlyTelemetry } from './telemetryQuery.js'
+import {
+  readingComprehensionFocus,
+  readingComprehensionTargetGrade,
+} from './comprehensionPolicy.js'
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
 const developmentServerUrl = process.env.VITE_DEV_SERVER_URL
@@ -650,6 +654,8 @@ uncertainty and distinguish observation from inference.
 The parent can configure art style, color mood, visual detail, art guidance, reading and writing
 emphasis, encouragement style, challenge pacing, spelling-vs-reading quiz balance, and additive
 instructions for the story guide, educator, illustrator, quiz guide, and curriculum reviewer.
+It can also configure a minimum operating grade, quiz interval, extensible category probabilities,
+and a reading-comprehension depth offset relative to recently observed passage grade.
 Permanent safety, age-appropriateness, story fidelity, schema, and curriculum-validation rules cannot
 be overridden. Do not claim that a setting has changed. When ready, call propose_student_profile with
 a complete profile; the parent must explicitly review and apply it.
@@ -707,7 +713,12 @@ async function applyStudentProfile(
     writingEmphasis: studentProfile.writingEmphasis,
     encouragementStyle: studentProfile.encouragementStyle,
     challengePacing: studentProfile.challengePacing,
-    spellingQuizPercent: studentProfile.spellingQuizPercent,
+    minimumOperatingGrade: studentProfile.minimumOperatingGrade,
+    quizInterval: studentProfile.quizInterval,
+    quizCategoryProbabilities:
+      studentProfile.quizCategoryProbabilities,
+    readingComprehensionDepthOffset:
+      studentProfile.readingComprehensionDepthOffset,
   })
   if (parentCoachSession) {
     await parentCoachSession.disconnect()
@@ -1112,6 +1123,7 @@ async function generateScene(
     gradeLevel,
     activeAdventureId,
     studentProfile.challengePacing,
+    studentProfile.minimumOperatingGrade,
   )
   const standardSummary = getStandardSummary(adaptiveProfile.targetGrade)
   let sceneContent = await sendStructuredWithRetry(
@@ -1173,6 +1185,7 @@ when it fits the scene rather than adding dialogue mechanically. ${
       sceneContent,
       adaptiveProfile.targetGrade,
       assessment,
+      studentProfile.minimumOperatingGrade,
     )
     learningDatabase.recordContentValidation(
       activeAdventureId!,
@@ -1232,7 +1245,7 @@ when it fits the scene rather than adding dialogue mechanically. ${
     )
   }
   const operatingGrade = Math.max(
-    1,
+    studentProfile.minimumOperatingGrade,
     Math.min(
       MAX_GRADE_LEVEL,
       Math.round(
@@ -1557,6 +1570,11 @@ async function createReadingQuiz(
   if (scenes.length === 0) {
     throw new Error('No recent story scenes are available for a reading quiz.')
   }
+  const comprehensionGrade = readingComprehensionTargetGrade(
+    scenes.map((scene) => scene.operatingGrade),
+    studentProfile.minimumOperatingGrade,
+    studentProfile.readingComprehensionDepthOffset,
+  )
   const generated = await sendStructuredWithRetry(
     await getQuizSession(),
     {
@@ -1570,6 +1588,9 @@ ${JSON.stringify(
 
 The answer must be explicit in the supplied scenes. Return exactly five distinct choices and mark
 exactly one as correct.
+
+Target comprehension depth: grade ${comprehensionGrade.toFixed(2)}.
+${readingComprehensionFocus(comprehensionGrade)}
 
 ${getLearningProfileGuidance(studentProfile)}
 ${getProfileInstruction('quizGuide')}`,
@@ -1600,6 +1621,7 @@ ${getProfileInstruction('quizGuide')}`,
       context: {
         sceneMessageIds: scenes.map((scene) => scene.messageId),
         sceneTitles: scenes.map((scene) => scene.title),
+        comprehensionGrade,
       },
     }),
   )
@@ -1609,7 +1631,12 @@ async function requiredQuizBeforePrompt(
   adventureId: string,
 ): Promise<Quiz | undefined> {
   const sceneCount = learningDatabase.countAdventureScenes(adventureId)
-  if (!requiresQuizBeforePrompt(sceneCount)) return undefined
+  if (
+    !requiresQuizBeforePrompt(
+      sceneCount,
+      studentProfile.quizInterval,
+    )
+  ) return undefined
 
   const promptOrdinal = nextPromptOrdinal(sceneCount)
   const existing = learningDatabase.getQuizForPrompt(
@@ -1622,8 +1649,8 @@ async function requiredQuizBeforePrompt(
       : undefined
   }
   return chooseQuizCategory(
-    randomInt(100),
-    studentProfile.spellingQuizPercent,
+    randomInt(10_000) / 10_000,
+    studentProfile.quizCategoryProbabilities,
   ) === 'spelling'
     ? createSpellingQuiz(adventureId, promptOrdinal)
     : createReadingQuiz(adventureId, promptOrdinal)

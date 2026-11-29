@@ -1551,6 +1551,51 @@ button:disabled {
   width: 100%;
 }
 
+.profile-probabilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  border-top: 1px solid #e0d3c3;
+  padding-top: 12px;
+}
+
+.profile-probabilities > strong,
+.profile-probabilities > p,
+.probability-total {
+  grid-column: 1 / -1;
+}
+
+.profile-probabilities > p {
+  margin: -4px 0 2px;
+  color: #68717b;
+  font-size: 0.78rem;
+}
+
+.profile-probabilities input {
+  border: 1px solid #cdbfae;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+}
+
+.probability-total {
+  justify-self: end;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 0.76rem;
+  font-weight: 850;
+}
+
+.probability-total.valid {
+  color: #2e6846;
+  background: #dff1e5;
+}
+
+.probability-total.invalid {
+  color: #8b3832;
+  background: #f7dfdc;
+}
+
 .profile-advanced-instructions {
   margin: 0;
   background: #fffdf8;

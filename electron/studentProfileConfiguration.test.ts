@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -9,6 +13,7 @@ import {
 import {
   getIllustratorProfileGuidance,
   getLearningProfileGuidance,
+  getStudentProfilePath,
   loadStudentProfile,
   saveStudentProfile,
 } from './studentProfileConfiguration.ts'
@@ -22,7 +27,13 @@ test('creates and persists a validated per-account profile', () => {
       artStylePreset: 'paper-cutout' as const,
       readingEmphasis: 75,
       writingEmphasis: 35,
-      spellingQuizPercent: 20,
+      minimumOperatingGrade: 2.75,
+      quizInterval: 6,
+      quizCategoryProbabilities: {
+        spelling: 0.2,
+        'reading-comprehension': 0.8,
+      },
+      readingComprehensionDepthOffset: 1.25,
       additiveInstructions: {
         ...defaultStudentProfile.additiveInstructions,
         storyGuide: 'Ask for evidence from the passage.',
@@ -56,4 +67,29 @@ test('translates structured profile settings into agent guidance', () => {
     getLearningProfileGuidance(profile),
     /Encouragement style: gentle/iu,
   )
+})
+
+test('migrates the previous spelling percentage setting', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'student-profile-'))
+  try {
+    const previousProfile = {
+      ...defaultStudentProfile,
+      spellingQuizPercent: 35,
+    }
+    delete (
+      previousProfile as Partial<typeof defaultStudentProfile>
+    ).quizCategoryProbabilities
+    writeFileSync(
+      getStudentProfilePath(directory),
+      JSON.stringify(previousProfile),
+      'utf8',
+    )
+    const migrated = loadStudentProfile(directory)
+    assert.deepEqual(migrated.quizCategoryProbabilities, {
+      spelling: 0.35,
+      'reading-comprehension': 0.65,
+    })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

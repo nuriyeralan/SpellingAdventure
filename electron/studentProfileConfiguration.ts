@@ -26,10 +26,23 @@ export function loadStudentProfile(
   }
   const stored = JSON.parse(
     readFileSync(profilePath, 'utf8'),
-  ) as Partial<StudentProfile>
+  ) as Partial<StudentProfile> & {
+    spellingQuizPercent?: number
+  }
+  const migratedQuizProbabilities =
+    stored.quizCategoryProbabilities ??
+    (stored.spellingQuizPercent === undefined
+      ? defaultStudentProfile.quizCategoryProbabilities
+      : {
+          spelling:
+            Math.round(stored.spellingQuizPercent) / 100,
+          'reading-comprehension':
+            1 - Math.round(stored.spellingQuizPercent) / 100,
+        })
   return studentProfileSchema.parse({
     ...defaultStudentProfile,
     ...stored,
+    quizCategoryProbabilities: migratedQuizProbabilities,
     additiveInstructions: {
       ...defaultStudentProfile.additiveInstructions,
       ...stored.additiveInstructions,
@@ -97,6 +110,14 @@ export function getLearningProfileGuidance(
     `Writing emphasis: ${profile.writingEmphasis}/100.`,
     `Encouragement style: ${profile.encouragementStyle}.`,
     `Challenge pacing: ${profile.challengePacing}.`,
+    `Minimum operating grade: ${profile.minimumOperatingGrade.toFixed(2)}.`,
+    `Quiz interval: every ${profile.quizInterval} prompts.`,
+    `Quiz category probabilities: ${Object.entries(
+      profile.quizCategoryProbabilities,
+    ).map(([category, probability]) =>
+      `${category}=${probability.toFixed(2)}`,
+    ).join(', ')}.`,
+    `Reading-comprehension depth offset: ${profile.readingComprehensionDepthOffset >= 0 ? '+' : ''}${profile.readingComprehensionDepthOffset.toFixed(2)} grade levels.`,
     'Treat these as relative priorities, not permission to weaken curriculum validation or child-safety requirements.',
   ].join('\n')
 }

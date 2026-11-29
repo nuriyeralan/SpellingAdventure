@@ -1488,6 +1488,7 @@ export class LearningDatabase {
     selectedGrade: number,
     adventureId?: string,
     challengePacing: StudentProfile['challengePacing'] = 'balanced',
+    minimumOperatingGrade = MIN_GRADE_LEVEL,
   ): {
     suggestedGrade: number
     observedGrade: number
@@ -1649,7 +1650,7 @@ export class LearningDatabase {
       operatingGrade += 0.25
     }
     operatingGrade = Math.max(
-      MIN_GRADE_LEVEL,
+      minimumOperatingGrade,
       Math.min(
         MAX_GRADE_LEVEL,
         Math.round(operatingGrade * 10) / 10,
@@ -1690,13 +1691,13 @@ export class LearningDatabase {
     const isStretchChallenge = challengeBand === 'stretch'
     const isSupportScene = challengeBand === 'support'
     const baseTargetGrade = Math.max(
-      MIN_GRADE_LEVEL,
+      Math.ceil(minimumOperatingGrade),
       Math.min(MAX_GRADE_LEVEL, Math.round(operatingGrade)),
     )
     const targetGrade = Math.min(
       MAX_GRADE_LEVEL,
       Math.max(
-        MIN_GRADE_LEVEL,
+        Math.ceil(minimumOperatingGrade),
         baseTargetGrade +
           (isStretchChallenge ? 1 : isSupportScene ? -1 : 0),
       ),
