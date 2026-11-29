@@ -13,6 +13,7 @@ import {
 } from './components/AchievementsDialog'
 import { SpellingPracticePanel } from './components/SpellingPracticePanel'
 import { QuizPanel } from './components/QuizPanel'
+import { StudentProfileDialog } from './components/StudentProfileDialog'
 import type { AchievementAward } from './shared/achievements'
 import type {
   AdventureMessage,
@@ -348,6 +349,8 @@ function App() {
     [],
   )
   const [showAchievements, setShowAchievements] = useState(false)
+  const [showParentConfiguration, setShowParentConfiguration] =
+    useState(false)
 
   const dismissAchievement = useCallback(() => {
     setAchievementQueue((current) => current.slice(1))
@@ -534,9 +537,15 @@ function App() {
           onGradeLevelChange={setGradeLevel}
           onOpen={openAdventure}
           onAchievements={() => setShowAchievements(true)}
+          onParentConfiguration={() => setShowParentConfiguration(true)}
         />
         {showAchievements && (
           <AchievementsDialog onClose={() => setShowAchievements(false)} />
+        )}
+        {showParentConfiguration && (
+          <StudentProfileDialog
+            onClose={() => setShowParentConfiguration(false)}
+          />
         )}
         {achievementQueue[0] && (
           <AchievementToast
@@ -562,7 +571,13 @@ function App() {
           <button
             type="button"
             className="achievements-button"
-            onClick={() => setShowAchievements(true)}
+            onClick={(event) => {
+              if (event.ctrlKey && event.shiftKey) {
+                setShowParentConfiguration(true)
+              } else {
+                setShowAchievements(true)
+              }
+            }}
           >
             🏆 My Achievements
           </button>
@@ -740,6 +755,11 @@ function App() {
       )}
       {showAchievements && (
         <AchievementsDialog onClose={() => setShowAchievements(false)} />
+      )}
+      {showParentConfiguration && (
+        <StudentProfileDialog
+          onClose={() => setShowParentConfiguration(false)}
+        />
       )}
       {achievementQueue[0] && (
         <AchievementToast

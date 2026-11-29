@@ -22,3 +22,26 @@ export function canSkipReading(wrongAttempts: number): boolean {
 export function normalizeQuizSpelling(value: string): string {
   return value.trim().normalize('NFKC').toLocaleLowerCase()
 }
+
+export function chooseQuizCategory(
+  randomPercent: number,
+  spellingQuizPercent: number,
+): 'spelling' | 'reading-comprehension' {
+  if (
+    !Number.isInteger(randomPercent) ||
+    randomPercent < 0 ||
+    randomPercent > 99
+  ) {
+    throw new RangeError('Random percent must be an integer from 0 through 99.')
+  }
+  if (
+    !Number.isInteger(spellingQuizPercent) ||
+    spellingQuizPercent < 0 ||
+    spellingQuizPercent > 100
+  ) {
+    throw new RangeError('Spelling quiz percent must be from 0 through 100.')
+  }
+  return randomPercent < spellingQuizPercent
+    ? 'spelling'
+    : 'reading-comprehension'
+}

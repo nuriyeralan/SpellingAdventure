@@ -10,11 +10,13 @@ export function AdventureHome({
   onGradeLevelChange,
   onOpen,
   onAchievements,
+  onParentConfiguration,
 }: {
   gradeLevel: number
   onGradeLevelChange: (gradeLevel: number) => void
   onOpen: (adventure: AdventureSnapshot) => void
   onAchievements: () => void
+  onParentConfiguration: () => void
 }) {
   const [adventures, setAdventures] = useState<SavedAdventureSummary[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -101,7 +103,13 @@ export function AdventureHome({
         <button
           type="button"
           className="achievements-button"
-          onClick={onAchievements}
+          onClick={(event) => {
+            if (event.ctrlKey && event.shiftKey) {
+              onParentConfiguration()
+            } else {
+              onAchievements()
+            }
+          }}
         >
           🏆 My Achievements
         </button>

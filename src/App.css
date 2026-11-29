@@ -1349,6 +1349,239 @@ button:disabled {
   background: #9c3d36;
 }
 
+.student-profile-dialog {
+  width: min(1180px, calc(100% - 32px));
+  max-height: 92vh;
+  border: 0;
+  border-radius: 22px;
+  padding: 0;
+  color: #34312d;
+  background: #fffdf8;
+  box-shadow: 0 30px 90px rgba(37, 51, 75, 0.3);
+}
+
+.student-profile-dialog::backdrop {
+  background: rgba(25, 30, 39, 0.72);
+}
+
+.student-profile-content {
+  max-height: 92vh;
+  overflow: auto;
+  padding: 28px;
+}
+
+.student-profile-content > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #e0d3c3;
+  padding-bottom: 18px;
+}
+
+.student-profile-content > header h2 {
+  margin: 4px 0 8px;
+  color: #25334b;
+  font: 700 2rem Georgia, 'Times New Roman', serif;
+}
+
+.student-profile-content > header p {
+  max-width: 760px;
+}
+
+.student-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.85fr) minmax(420px, 1.15fr);
+  gap: 22px;
+  margin-top: 22px;
+}
+
+.profile-coach-chat,
+.profile-settings {
+  min-width: 0;
+  border: 1px solid #ddd0bf;
+  border-radius: 16px;
+  padding: 18px;
+  background: #faf6ef;
+}
+
+.profile-coach-chat h3,
+.profile-settings h3 {
+  margin: 0;
+  color: #25334b;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.profile-help,
+.profile-settings-heading p {
+  margin: 6px 0 14px;
+  color: #68717b;
+  font-size: 0.84rem;
+}
+
+.profile-chat-messages {
+  height: 420px;
+  overflow: auto;
+  border: 1px solid #d6c9b8;
+  border-radius: 13px;
+  padding: 12px;
+  background: #fff;
+}
+
+.profile-chat-messages article {
+  margin-bottom: 10px;
+  border-radius: 12px;
+  padding: 11px 13px;
+}
+
+.profile-chat-messages article.user {
+  margin-left: 32px;
+  background: #e8f1f3;
+}
+
+.profile-chat-messages article.assistant {
+  margin-right: 32px;
+  background: #fff5df;
+}
+
+.profile-chat-messages article p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.profile-chat-messages article span {
+  display: inline-block;
+  margin-top: 8px;
+  color: #4c8865;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.profile-empty-chat {
+  color: #68717b;
+  font-style: italic;
+}
+
+.profile-coach-chat form {
+  display: grid;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.profile-coach-chat textarea,
+.profile-settings textarea {
+  width: 100%;
+  min-height: unset;
+  border: 1px solid #cdbfae;
+  border-radius: 10px;
+  padding: 10px;
+  background: #fff;
+  font: inherit;
+  resize: vertical;
+}
+
+.profile-coach-chat form > button,
+.profile-apply-actions > button {
+  justify-self: start;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 15px;
+  color: #fff;
+  background: #3f6b83;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.profile-settings-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-unsaved {
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: #8d5c32;
+  background: #fff0d6;
+  font-size: 0.72rem;
+  font-weight: 850;
+}
+
+.profile-settings fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+  border: 1px solid #ddd0bf;
+  border-radius: 13px;
+  padding: 14px;
+  background: #fffdf8;
+}
+
+.profile-settings legend {
+  padding: 0 6px;
+  color: #25334b;
+  font-weight: 850;
+}
+
+.profile-settings label {
+  display: grid;
+  gap: 6px;
+  color: #4c4944;
+  font-size: 0.84rem;
+  font-weight: 750;
+}
+
+.profile-settings select {
+  width: 100%;
+}
+
+.profile-wide-field,
+.profile-range-field {
+  grid-column: 1 / -1;
+}
+
+.profile-range-field {
+  grid-template-columns: 1fr auto !important;
+}
+
+.profile-range-field input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.profile-advanced-instructions {
+  margin: 0;
+  background: #fffdf8;
+}
+
+.profile-advanced-instructions p {
+  color: #68717b;
+  font-size: 0.8rem;
+}
+
+.profile-advanced-instructions label {
+  margin-top: 12px;
+}
+
+.profile-apply-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.profile-revert-button {
+  border: 1px solid #b8cbd3 !important;
+  color: #345477 !important;
+  background: #edf5f7 !important;
+}
+
+.success-message {
+  color: #2e6846;
+  font-weight: 750;
+}
+
 @media (max-width: 860px) {
   .report-metrics {
     grid-template-columns: repeat(2, 1fr);
@@ -1363,6 +1596,10 @@ button:disabled {
   }
 
   .achievement-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .student-profile-layout {
     grid-template-columns: 1fr;
   }
 }
@@ -1417,6 +1654,15 @@ button:disabled {
     right: 12px;
     left: 12px;
     grid-template-columns: 44px 1fr 28px;
+  }
+
+  .profile-settings fieldset {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-apply-actions {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 

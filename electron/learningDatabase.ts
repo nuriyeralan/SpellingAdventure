@@ -27,6 +27,10 @@ import {
   type VocabularyWord,
 } from '../src/shared/scene.js'
 import type { QuizCategory } from '../src/shared/quiz.js'
+import type {
+  ParentCoachMessage,
+  StudentProfile,
+} from '../src/shared/studentProfile.js'
 import {
   MAX_GRADE_LEVEL,
   MIN_GRADE_LEVEL,
@@ -81,14 +85,21 @@ export interface StoredQuizSession {
 
 export class LearningDatabase {
   readonly #database: DatabaseSync
+  readonly #databasePath: string
   readonly #imageDirectory: string
+
+  get databasePath(): string {
+    return this.#databasePath
+  }
 
   constructor(userDataDirectory: string) {
     this.#imageDirectory = path.join(userDataDirectory, 'adventure-images')
     mkdirSync(this.#imageDirectory, { recursive: true })
-    this.#database = new SqliteDatabase(
-      path.join(userDataDirectory, 'spelling-adventure.db'),
+    this.#databasePath = path.join(
+      userDataDirectory,
+      'spelling-adventure.db',
     )
+    this.#database = new SqliteDatabase(this.#databasePath)
     this.#database.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
@@ -277,6 +288,15 @@ export class LearningDatabase {
         UNIQUE(quiz_id, code)
       );
 
+      CREATE TABLE IF NOT EXISTS parent_coach_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        content TEXT NOT NULL,
+        proposal_json TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
       CREATE INDEX IF NOT EXISTS idx_spelling_attempts_analysis
         ON spelling_attempts(analysis_id);
       CREATE INDEX IF NOT EXISTS idx_learning_events_student
@@ -299,6 +319,8 @@ export class LearningDatabase {
         ON quiz_attempts(quiz_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_quiz_achievement_awards_student
         ON quiz_achievement_awards(student_id, awarded_at);
+      CREATE INDEX IF NOT EXISTS idx_parent_coach_messages_student
+        ON parent_coach_messages(student_id, created_at);
       INSERT OR IGNORE INTO analytics_state (student_id)
         VALUES ('local-student');
       INSERT OR IGNORE INTO feedback_control (student_id)
@@ -1462,7 +1484,11 @@ export class LearningDatabase {
     return this.getAdaptiveProfile(selectedGrade, adventureId).targetGrade
   }
 
-  getAdaptiveProfile(selectedGrade: number, adventureId?: string): {
+  getAdaptiveProfile(
+    selectedGrade: number,
+    adventureId?: string,
+    challengePacing: StudentProfile['challengePacing'] = 'balanced',
+  ): {
     suggestedGrade: number
     observedGrade: number
     operatingGrade: number
@@ -1617,6 +1643,11 @@ export class LearningDatabase {
     if (spellingRow.challenged >= 2 && masteryRate < 0.6) {
       operatingGrade -= 0.25
     }
+    if (challengePacing === 'supportive') {
+      operatingGrade -= 0.25
+    } else if (challengePacing === 'ambitious') {
+      operatingGrade += 0.25
+    }
     operatingGrade = Math.max(
       MIN_GRADE_LEVEL,
       Math.min(
@@ -1626,11 +1657,29 @@ export class LearningDatabase {
     )
 
     const sceneOrdinal = sceneCount.count + 1
+    const supportThreshold =
+      challengePacing === 'supportive'
+        ? 0.25
+        : challengePacing === 'ambitious'
+          ? 0.45
+          : 0.35
+    const masteryThreshold =
+      challengePacing === 'supportive'
+        ? 0.75
+        : challengePacing === 'ambitious'
+          ? 0.55
+          : 0.65
+    const declineThreshold =
+      challengePacing === 'supportive'
+        ? 0.35
+        : challengePacing === 'ambitious'
+          ? 0.65
+          : 0.5
     const supportNeeded =
-      assistanceRate > 0.35 ||
-      (spellingRow.challenged >= 2 && masteryRate < 0.65) ||
+      assistanceRate > supportThreshold ||
+      (spellingRow.challenged >= 2 && masteryRate < masteryThreshold) ||
       (previousAverage !== undefined &&
-        observedGrade <= previousAverage - 0.5)
+        observedGrade <= previousAverage - declineThreshold)
     const scheduledBand = chooseChallengeBand(sceneOrdinal, supportNeeded)
     const challengeBand: ChallengeBand =
       feedbackRow?.feedback === 'too_easy'
@@ -1927,6 +1976,77 @@ export class LearningDatabase {
         VALUES ('local-student', ?, ?)
       `)
       .run(eventType, JSON.stringify(payload))
+  }
+
+  getParentCoachMessages(limit = 100): ParentCoachMessage[] {
+    const rows = this.#database
+      .prepare(`
+        SELECT id, role, content, proposal_json, created_at
+        FROM (
+          SELECT id, role, content, proposal_json, created_at
+          FROM parent_coach_messages
+          WHERE student_id = 'local-student'
+          ORDER BY id DESC
+          LIMIT ?
+        )
+        ORDER BY id
+      `)
+      .all(limit) as Array<{
+      id: number
+      role: 'user' | 'assistant'
+      content: string
+      proposal_json: string | null
+      created_at: string
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      role: row.role,
+      content: row.content,
+      createdAt: row.created_at,
+      proposal: row.proposal_json
+        ? JSON.parse(row.proposal_json) as StudentProfile
+        : undefined,
+    }))
+  }
+
+  recordParentCoachMessage(input: {
+    role: 'user' | 'assistant'
+    content: string
+    proposal?: StudentProfile
+  }): ParentCoachMessage {
+    const result = this.#database
+      .prepare(`
+        INSERT INTO parent_coach_messages (
+          student_id, role, content, proposal_json
+        ) VALUES ('local-student', ?, ?, ?)
+      `)
+      .run(
+        input.role,
+        input.content,
+        input.proposal ? JSON.stringify(input.proposal) : null,
+      )
+    const row = this.#database
+      .prepare(`
+        SELECT id, role, content, proposal_json, created_at
+        FROM parent_coach_messages
+        WHERE id = ?
+      `)
+      .get(result.lastInsertRowid) as {
+      id: number
+      role: 'user' | 'assistant'
+      content: string
+      proposal_json: string | null
+      created_at: string
+    }
+    return {
+      id: row.id,
+      role: row.role,
+      content: row.content,
+      createdAt: row.created_at,
+      proposal: row.proposal_json
+        ? JSON.parse(row.proposal_json) as StudentProfile
+        : undefined,
+    }
   }
 
   createConsistentBackup(destinationPath: string): void {

@@ -47,6 +47,12 @@ const api: SpellingAdventureApi = {
     invoke('learning:quiz-skip', request),
   speakQuizPrompt: (request) =>
     invoke('learning:quiz-speak', request),
+  getStudentProfileState: () =>
+    invoke('learning:student-profile', undefined),
+  sendParentCoachMessage: (request) =>
+    invoke('learning:parent-coach-message', request),
+  applyStudentProfile: (request) =>
+    invoke('learning:student-profile-apply', request),
 }
 
 contextBridge.exposeInMainWorld('spellingAdventure', api)

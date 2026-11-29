@@ -48,6 +48,12 @@ test('persists quiz progress, analytics, and first-try awards', () => {
     assert.equal(database.countAdventureScenes(adventure.id), 3)
     assert.equal(requiresQuizBeforePrompt(3), true)
     assert.equal(database.getRecentQuizScenes(adventure.id).length, 3)
+    assert.ok(
+      database.getAdaptiveProfile(4, adventure.id, 'supportive')
+        .operatingGrade <
+      database.getAdaptiveProfile(4, adventure.id, 'ambitious')
+        .operatingGrade,
+    )
 
     const quiz = database.createQuiz({
       adventureId: adventure.id,
@@ -75,6 +81,35 @@ test('persists quiz progress, analytics, and first-try awards', () => {
       }),
       1,
     )
+    const userMessage = database.recordParentCoachMessage({
+      role: 'user',
+      content: 'Please review reading progress.',
+    })
+    database.recordParentCoachMessage({
+      role: 'assistant',
+      content: 'I recommend more reading emphasis.',
+      proposal: {
+        artStylePreset: 'storybook-watercolor',
+        colorMood: 'warm',
+        visualDetail: 'balanced',
+        customArtGuidance: '',
+        readingEmphasis: 70,
+        writingEmphasis: 40,
+        encouragementStyle: 'gentle',
+        challengePacing: 'supportive',
+        spellingQuizPercent: 35,
+        additiveInstructions: {
+          storyGuide: '',
+          educator: '',
+          illustrator: '',
+          quizGuide: '',
+          curriculumReviewer: '',
+        },
+      },
+    })
+    const coachMessages = database.getParentCoachMessages()
+    assert.equal(coachMessages[0].id, userMessage.id)
+    assert.equal(coachMessages[1].proposal?.readingEmphasis, 70)
     database.markQuizGaveUp(quiz.id)
     database.recordQuizAttempt({
       quizId: quiz.id,

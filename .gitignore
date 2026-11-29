@@ -19,6 +19,7 @@ release
 .env.*
 !.env.example
 model-config.json
+student-profile.json
 
 # Student data and generated private reports
 reports

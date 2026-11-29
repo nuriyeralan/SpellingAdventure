@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   canGiveUpSpelling,
   canSkipReading,
+  chooseQuizCategory,
   nextPromptOrdinal,
   normalizeQuizSpelling,
   requiresQuizBeforePrompt,
@@ -26,4 +27,11 @@ test('unlocks spelling give-up and reading skip at their thresholds', () => {
 test('normalizes spelling answers without changing internal letters', () => {
   assert.equal(normalizeQuizSpelling('  Dazzled  '), 'dazzled')
   assert.equal(normalizeQuizSpelling('look out'), 'look out')
+})
+
+test('uses the configured spelling-vs-reading quiz balance', () => {
+  assert.equal(chooseQuizCategory(0, 0), 'reading-comprehension')
+  assert.equal(chooseQuizCategory(99, 100), 'spelling')
+  assert.equal(chooseQuizCategory(34, 35), 'spelling')
+  assert.equal(chooseQuizCategory(35, 35), 'reading-comprehension')
 })

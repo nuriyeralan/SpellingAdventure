@@ -77,6 +77,25 @@ replace its placeholders. `scripts/publish-ubuntu.ps1` loads that file when it
 renders deployment artifacts. The rendered launcher can contain private bootstrap
 values on the family share, while the committed launcher remains sanitized.
 
+## Per-student configuration
+
+Each operating-system account receives its own `student-profile.json` in the
+application-data directory. Hold **Ctrl+Shift** while clicking **My Achievements**
+to open the hidden Parent Configuration Coach. A normal click still opens the
+achievement gallery.
+
+The coach can discuss educational goals, run read-only SQLite `SELECT`/`WITH`
+queries over local telemetry, and stage a structured proposal. SQLite authorizer
+rules deny mutation, schema changes, attachment, PRAGMA, and multiple statements.
+Proposals never apply automatically: a parent must review and press **Apply student
+profile**.
+
+Profiles can tune illustration prompting, reading/writing emphasis, encouragement,
+challenge pacing, quiz balance, and additive instructions for individual agents.
+Additive instructions cannot override permanent safety, curriculum, fidelity, or
+output-schema requirements. Parent-coach conversations remain local and persist
+per operating-system account.
+
 Before any narration reaches the student, a curriculum gate validates passage length,
 paragraph count, sentence length, Flesch-Kincaid readability, vocabulary complexity,
 conceptual depth, sentence structure, figurative language, inference demand, and age

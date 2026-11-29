@@ -152,4 +152,13 @@ export interface SpellingAdventureApi {
     text: string
     audioDataUrl: string | null
   }>
+  getStudentProfileState(): Promise<
+    import('./studentProfile.js').StudentProfileState
+  >
+  sendParentCoachMessage(
+    request: import('./studentProfile.js').SendParentCoachMessageRequest,
+  ): Promise<import('./studentProfile.js').ParentCoachResponse>
+  applyStudentProfile(
+    request: import('./studentProfile.js').ApplyStudentProfileRequest,
+  ): Promise<import('./studentProfile.js').StudentProfile>
 }
